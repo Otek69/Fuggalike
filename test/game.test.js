@@ -218,3 +218,11 @@ test('raids steal goods with a robber band', () => {
   assert.ok(G.applyAction(g, 'p0', 'raid', { targetId: 'p1' }).ok);
   assert.strictEqual(a.warehouse.cloth, 32);
 });
+
+test('suitors are always adults', () => {
+  const g = mk();
+  for (let t = 0; t < 60; t++) {
+    g.turn = t;
+    for (const s of G.viewFor(g, 'p0').me.suitors) assert.ok(s.age >= 17 && s.age <= 28, `age ${s.age}`);
+  }
+});

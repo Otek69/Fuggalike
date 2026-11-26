@@ -43,6 +43,10 @@ Or with Docker: `docker build -t ledger-and-crown . && docker run -p 3000:3000 l
 To play online with friends, deploy to any Node host that supports WebSockets (Render, Fly.io, Railway, a VPS)
 and share an invite link from the lobby. State is kept in memory, so restarting the server ends running games.
 
+## Godot / Android version
+The `godot/` folder holds a Godot 4 client for the same server, so phone and browser players share lobbies.
+See [godot/README.md](godot/README.md) for running it and exporting an Android APK.
+
 ## Layout
 - `server/game.js` — the pure, deterministic-testable game engine (rules, economy, bots)
 - `server/index.js` — HTTP static server + WebSocket lobbies and turn loop

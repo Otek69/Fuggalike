@@ -620,7 +620,7 @@ function suitorsFor(game, p) {
   let h = 0; for (const ch of `${p.id}:${game.turn}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const female = ['Anna', 'Barbara', 'Sibylla', 'Regina', 'Veronika', 'Ursula', 'Felicitas', 'Magdalena'].includes(p.character.name);
   const names = female ? ['Jakob', 'Ulrich', 'Georg', 'Anton', 'Hans', 'Markus', 'Raymund', 'Konrad'] : ['Anna', 'Barbara', 'Sibylla', 'Regina', 'Veronika', 'Ursula', 'Felicitas', 'Magdalena'];
-  return SUITORS.map((s, i) => ({ ...s, name: names[(h + i * 3) % names.length], age: 17 + ((h >> (i * 3)) % 12) }));
+  return SUITORS.map((s, i) => ({ ...s, name: names[(h + i * 3) % names.length], age: 17 + ((h >>> (i * 3)) % 12) }));
 }
 function refuseDuel(game, p, ch) {
   p.prestige = Math.max(0, p.prestige - 25); ch.prestige += 10;
