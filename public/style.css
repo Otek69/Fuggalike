@@ -1,0 +1,118 @@
+:root {
+  --ink: #2b1d12; --ink2: #5c4a36; --par: #f3e6c4; --par2: #e9dcb8; --card: #fbf4e0;
+  --red: #9b2c1f; --gold: #c8962e; --green: #4f6b3a; --blue: #2f4f6f; --line: #c9b68a;
+  --bg: #d9c9a0; --good: #2f6b2f; --bad: #9b2c1f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink: #f0e4c8; --ink2: #c4b394; --par: #2a2119; --par2: #221a13; --card: #30261c;
+    --line: #5a4a35; --bg: #1b150f; --good: #7fbf6a; --bad: #e0705e; --blue: #7fa3c8;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 17px/1.4 "Crimson Pro", Georgia, serif; min-height: 100vh; }
+h1, h2, h3 { font-family: "IM Fell English SC", Georgia, serif; font-weight: 400; margin: .4em 0; }
+h1 { font-size: 2.6rem; margin: 0; } h2 { font-size: 1.45rem; } h3 { font-size: 1.15rem; }
+.hidden { display: none !important; }
+.muted { color: var(--ink2); }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; box-shadow: 0 2px 0 rgba(0,0,0,.08); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid2.tight { gap: 8px 12px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.row.between { justify-content: space-between; }
+label { display: block; margin: 6px 0; font-weight: 600; }
+label input, label select { display: block; width: 100%; margin-top: 3px; font-weight: 400; }
+label.check { display: flex; gap: 8px; align-items: center; }
+label.check input { width: auto; margin: 0; }
+input, select, button { font: inherit; color: var(--ink); }
+input, select { background: var(--par); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+.row input { flex: 1; }
+button { background: var(--par2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+button:hover:not(:disabled) { border-color: var(--gold); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--red); color: #fbf4e0; border-color: #6e1e15; }
+button.ghost { background: transparent; }
+button.small { padding: 2px 8px; font-size: .85rem; }
+.code { font-family: monospace; font-size: 1.2rem; letter-spacing: 2px; }
+
+.hero { position: relative; overflow: hidden; border-bottom: 3px solid var(--ink); }
+.skyline { display: block; width: 100%; height: 260px; object-fit: cover; object-position: 50% 85%; }
+.hero-title { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px;
+  background: rgba(251,244,224,.92); color: #2b1d12; padding: 8px 22px 8px 12px; border-radius: 12px; border: 2px solid #2b1d12; white-space: nowrap; }
+.hero-title p { margin: 0; color: #5c4a36; }
+.crest { width: 70px; height: 56px; }
+.howto { margin-top: 14px; border-top: 1px dashed var(--line); font-size: .95rem; }
+.lobby-list { display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+.lobby-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--par); }
+.lobby-item small { color: var(--ink2); display: block; }
+.members { list-style: none; padding: 0; margin: 0 0 8px; }
+.members li { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-bottom: 1px dashed var(--line); }
+.tag { font-size: .75rem; padding: 1px 6px; border-radius: 10px; background: var(--par2); border: 1px solid var(--line); margin-left: 4px; }
+.tag.ok { background: var(--green); color: #fff; border-color: var(--green); }
+.tag.red { background: var(--red); color: #fff; border-color: var(--red); }
+.chat { height: 260px; overflow-y: auto; background: var(--par); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: .95rem; }
+.chat.short { height: 140px; }
+.chat .sys { color: var(--ink2); font-style: italic; }
+
+.topbar { display: flex; align-items: center; gap: 18px; padding: 8px 16px; background: var(--ink); color: var(--par); flex-wrap: wrap; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .topbar { background: #0f0b07; color: var(--ink); } }
+.crest-sm { width: 42px; height: 34px; }
+.stat span { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: 1px; opacity: .7; }
+.stat b { font-size: 1.1rem; }
+.spacer { flex: 1; }
+.timer { text-align: right; } .timer span { font-size: 1.3rem; font-weight: 700; display: block; } .timer small { opacity: .75; }
+.events { display: flex; gap: 8px; padding: 0 16px; flex-wrap: wrap; }
+.events .ev { margin-top: 8px; background: var(--red); color: #fff; border-radius: 14px; padding: 2px 12px; font-size: .9rem; }
+.game { display: grid; grid-template-columns: 170px minmax(0,1fr) 320px; gap: 14px; padding: 14px 16px; align-items: start; }
+.tabs { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 10px; }
+.tabs button { text-align: left; background: var(--card); }
+.tabs button.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+.panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.log { max-height: 300px; overflow-y: auto; font-size: .92rem; }
+.log div { padding: 3px 0; border-bottom: 1px dotted var(--line); }
+.log .mine { color: var(--blue); }
+.log .date { color: var(--ink2); font-size: .8rem; margin-right: 4px; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 6px 6px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { font-family: "IM Fell English SC", serif; font-weight: 400; color: var(--ink2); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.gicon { width: 30px; height: 30px; vertical-align: middle; margin-right: 6px; }
+.qty { width: 70px; }
+.up { color: var(--good); } .down { color: var(--bad); }
+.spark { width: 90px; height: 26px; vertical-align: middle; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.bcard { background: var(--par); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.bcard img { width: 100%; display: block; border-radius: 6px; }
+.bcard h4 { margin: 6px 0 2px; font-family: "IM Fell English SC", serif; font-weight: 400; font-size: 1.1rem; }
+.bcard .meta { font-size: .88rem; color: var(--ink2); }
+.bcard.damaged img { filter: grayscale(1) brightness(.6); }
+.rival { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: .95rem; }
+.rival.me b { color: var(--blue); }
+.rival small { color: var(--ink2); }
+.map { width: 100%; height: auto; background: var(--par); border: 1px solid var(--line); border-radius: 10px; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+.modal .card { max-width: 560px; width: 100%; max-height: 90vh; overflow: auto; }
+#toasts { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 60; width: min(480px, calc(100vw - 32px)); }
+.toast { background: var(--ink); color: var(--par); padding: 8px 14px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+.toast.err { background: var(--red); color: #fff; }
+.conn { position: fixed; top: 0; left: 0; right: 0; background: var(--red); color: #fff; text-align: center; padding: 4px; z-index: 70; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; }
+.kv span:nth-child(odd) { color: var(--ink2); }
+
+@media (max-width: 1100px) {
+  .game { grid-template-columns: minmax(0,1fr); }
+  .tabs { flex-direction: row; flex-wrap: wrap; position: static; }
+}
+@media (max-width: 700px) {
+  .grid2 { grid-template-columns: minmax(0,1fr); }
+  .hero-title { position: static; transform: none; margin: 10px 16px; white-space: normal; }
+  .skyline { height: 120px; }
+  h1 { font-size: 1.9rem; }
+  .topbar { gap: 10px; }
+  .spark, .hide-sm { display: none; }
+  .qty { width: 54px; }
+}
