@@ -105,7 +105,7 @@ function createPlayer(id, name, isBot, startGold, rng) {
     character: newCharacter(rng), dynasty: 1,
     chapel: false, watchmen: false, mayor: false,
     eliminated: false, eliminatedReason: null,
-    ready: false, lastDonationTurn: -1, lastFestivalTurn: -99, lastIntrigueTurn: -1,
+    ready: false, trial: null, lastDrinksTurn: -1, lastDonationTurn: -1, lastFestivalTurn: -99, lastIntrigueTurn: -1,
     worthHistory: [], nextId: 1,
   };
 }
@@ -315,10 +315,8 @@ const ACTIONS = {
       msg = 'Your agents succeeded.';
     } else msg = 'Your agents failed.';
     if (caught) {
-      const fine = Math.min(600, Math.max(0, p.gold));
-      p.gold -= fine; t.gold += fine; p.prestige = Math.max(0, p.prestige - 40);
-      chronicle(game, `${p.name}'s hirelings were caught plotting against ${t.name}! ${p.name} pays ${fine} fl. in damages.`);
-      msg += ' But they were caught! (−40 prestige, fine paid)';
+      accuse(game, p, t, 'arson', 600, 40);
+      msg += ' But they were caught! You are summoned to court.';
     }
     return msg;
   },
@@ -334,11 +332,78 @@ const ACTIONS = {
       msg = 'The rumours took hold.';
     } else msg = 'Nobody believed the rumours.';
     if (game.rng() < 0.25) {
-      p.prestige = Math.max(0, p.prestige - 30);
-      chronicle(game, `${p.name} was exposed as the source of slander against ${t.name}.`);
-      msg += ' You were exposed! (−30 prestige)';
+      accuse(game, p, t, 'slander', 300, 30);
+      msg += ' You were exposed! You are summoned to court.';
     }
     return msg;
+  },
+  ambush(game, p, { targetId }) {
+    const t = getPlayer(game, targetId); need(t && t !== p && !t.eliminated, 'Invalid rival.');
+    need(p.lastIntrigueTurn !== game.turn, 'One intrigue per month is all you can arrange.');
+    const cv = t.caravans.find(c => Object.keys(c.cargo).length); need(cv, `${t.name} has no laden caravan on the road.`);
+    need(p.gold >= 500, 'Highwaymen want 500 florins up front.');
+    p.gold -= 500; p.lastIntrigueTurn = game.turn;
+    let msg;
+    const chance = clamp(0.6 - cv.guards * 0.08, 0.15, 0.6);
+    if (game.rng() < chance) {
+      let loot = 0;
+      for (const g in cv.cargo) loot += cv.cargo[g] * GOODS[g].base;
+      loot = round(loot * 0.5); p.gold += loot; cv.cargo = {};
+      chronicle(game, `Highwaymen fall upon a caravan of ${t.name} on the road to ${CITIES[cv.dest].name}!`);
+      chronicle(game, `Your caravan bound for ${CITIES[cv.dest].name} was ambushed and stripped of its cargo.`, t.id);
+      msg = `The ambush succeeded. Your share of the loot is ${loot} fl.`;
+    } else msg = `${t.name}'s guards drove the highwaymen off.`;
+    if (game.rng() < 0.3) {
+      accuse(game, p, t, 'highway robbery', 900, 60);
+      msg += ' One of them talked! You are summoned to court.';
+    }
+    return msg;
+  },
+  // ---- Tavern ----
+  drinks(game, p) {
+    need(p.lastDrinksTurn !== game.turn, 'The tavern has had enough of your generosity this month.');
+    need(p.gold >= 80, 'A round for the house costs 80 florins.');
+    p.gold -= 80; p.prestige += 4; p.lastDrinksTurn = game.turn;
+    return 'You stand the whole tavern a round (+4 prestige).';
+  },
+  rumours(game, p, { targetId }) {
+    const t = getPlayer(game, targetId); need(t && t !== p, 'Invalid rival.');
+    need(p.gold >= 40, 'Loosening tongues costs 40 florins.');
+    p.gold -= 40;
+    const r = game.rng;
+    const fuzz = v => round(v * (0.8 + r() * 0.4) / 50) * 50;
+    const top = GOOD_IDS.filter(g => t.warehouse[g] > 0).sort((a, b) => t.warehouse[b] - t.warehouse[a])[0];
+    const bits = [
+      `${t.name} is said to hold about ${fuzz(t.gold)} florins in cash`,
+      t.debt ? `and owes the bank about ${fuzz(t.debt)}` : 'and owes the bank nothing',
+      top ? `Their warehouse is full of ${GOODS[top].name.toLowerCase()} (about ${fuzz(t.warehouse[top] * 10) / 10} units).` : 'Their warehouse is nearly empty.',
+      t.caravans.length ? `They have ${t.caravans.length} caravan(s) on the road, one bound for ${CITIES[t.caravans[0].dest].name}.` : 'None of their caravans are on the road.',
+      t.watchmen ? 'Watchmen guard their estates.' : 'Their estates are unguarded.',
+    ];
+    const msg = `A tipsy clerk whispers: ${bits[0]} ${bits[1]}. ${bits.slice(2).join(' ')}`;
+    chronicle(game, msg, p.id);
+    return msg;
+  },
+  // ---- Court ----
+  trialBribe(game, p) {
+    const tr = p.trial; need(tr, 'You face no charges.');
+    const bribe = round(tr.fine * 0.6); need(p.gold >= bribe, `The judge expects ${bribe} florins.`);
+    p.gold -= bribe; p.trial = null;
+    if (game.rng() < 0.6) { chronicle(game, `${p.name} is acquitted of ${tr.crime}. Some whisper about the judge's new coat.`); return 'The judge finds you innocent.'; }
+    convict(game, p, { ...tr, fine: tr.fine * 2, prestige: tr.prestige + 20 }, ' The bribe was discovered!');
+    return 'The judge reported your bribe! Your fine is doubled.';
+  },
+  trialPlead(game, p) {
+    const tr = p.trial; need(tr, 'You face no charges.'); p.trial = null;
+    const chance = 0.3 + Math.min(0.3, p.prestige / 2000);
+    if (game.rng() < chance) { chronicle(game, `${p.name} pleads eloquently and is acquitted of ${tr.crime}.`); return 'Acquitted!'; }
+    convict(game, p, { ...tr, prestige: tr.prestige + 10 });
+    return 'The court was not convinced.';
+  },
+  trialAccept(game, p) {
+    const tr = p.trial; need(tr, 'You face no charges.'); p.trial = null;
+    convict(game, p, { ...tr, prestige: round(tr.prestige * 0.6) }, ' A contrite plea lessened the shame.');
+    return 'You accept the verdict.';
   },
   setTax(game, p, { rate }) {
     need(game.mayorId === p.id, 'Only the Mayor sets the tax.');
@@ -348,6 +413,20 @@ const ACTIONS = {
     return 'Tax rate set.';
   },
 };
+
+function accuse(game, p, victim, crime, fine, prestige) {
+  if (p.trial) { // already on trial: the new charge is added
+    p.trial.fine += fine; p.trial.prestige += prestige; p.trial.crime += ` and ${crime}`; return;
+  }
+  p.trial = { crime, fine, prestige, victimId: victim.id };
+  chronicle(game, `${p.name} stands accused of ${crime} against ${victim.name}. The court will sit next month.`);
+}
+function convict(game, p, tr, extra = '') {
+  const fine = Math.min(round(tr.fine), Math.max(0, p.gold) + creditLimit(game, p));
+  p.gold -= fine; p.prestige = Math.max(0, p.prestige - tr.prestige);
+  const v = getPlayer(game, tr.victimId); if (v && !v.eliminated) v.gold += round(fine / 2);
+  chronicle(game, `${p.name} is convicted of ${tr.crime}: ${fine} fl. fine and public disgrace.${extra}`);
+}
 
 function upgradeCost(b) { return round(BUILDINGS[b.type].cost * b.level * 0.8); }
 
@@ -582,7 +661,13 @@ function driftMarkets(game) {
 function endTurn(game) {
   if (game.status !== 'playing') return;
   const alive = game.players.filter(p => !p.eliminated);
-  for (const p of game.players) p.goldBefore = p.gold;
+  for (const p of game.players) {
+    p.goldBefore = p.gold;
+    if (p.trial && !p.eliminated) {
+      if (p.trial.turn === undefined) p.trial.turn = game.turn; // accused this month: court sits next month
+      else { const tr = p.trial; p.trial = null; convict(game, p, tr, ' (tried in absence)'); }
+    }
+  }
   for (const p of alive) produce(game, p);
   for (const p of alive) moveCaravans(game, p);
   for (const p of alive) finances(game, p);
@@ -625,6 +710,7 @@ function botAct(game, p) {
   const act = (k, a) => applyAction(game, p.id, k, a);
   const has = t => p.buildings.some(b => b.type === t);
   if (!p.character.married) act('marry');
+  if (p.trial) act(p.gold > p.trial.fine ? 'trialBribe' : 'trialAccept');
   // Sell surplus at home when price is decent, or when the warehouse is filling up.
   const full = () => inventoryCount(p) > p.capacity * 0.6;
   for (const g of GOOD_IDS) {
@@ -722,6 +808,7 @@ function viewFor(game, playerId) {
       caravans: me.caravans, canDonate: me.lastDonationTurn !== game.turn,
       canIntrigue: me.lastIntrigueTurn !== game.turn,
       festivalIn: Math.max(0, 6 - (game.turn - me.lastFestivalTurn)),
+      trial: me.trial, canDrinks: me.lastDrinksTurn !== game.turn,
       report: me.report || { made: {}, wages: 0, watch: 0 }, lastDelta: me.lastDelta || 0,
     } : null,
     log: game.log.filter(l => !l.to || l.to === playerId).slice(-120),

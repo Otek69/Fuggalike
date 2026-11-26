@@ -159,3 +159,14 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .dock button { padding: 4px 8px; font-size: .9rem; }
   .win > .wbody { padding: 8px 4px; }
 }
+
+/* Town hub hotspots */
+.hub { position: relative; }
+.hot { position: absolute; background: transparent; border: 2px solid transparent; box-shadow: none; padding: 0; border-radius: 2px; }
+.hot span { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); white-space: nowrap; line-height: 1.2;
+  background: linear-gradient(#f4e2b4, #d6b77a); color: var(--ink); border: 2px solid var(--edge); padding: 1px 8px; font-size: .85rem;
+  opacity: .92; pointer-events: none; }
+.hot:hover, .hot:focus-visible { border-color: var(--gold); background: rgba(232,185,76,.12); filter: none; }
+.hot:hover span { opacity: 1; background: var(--gold); }
+.court { border-color: #8a2a20; box-shadow: inset 0 0 0 2px #b8453a; margin-bottom: 12px; }
+@media (max-width: 700px) { .hot span { font-size: .65rem; padding: 0 3px; } }

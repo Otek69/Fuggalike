@@ -10,7 +10,7 @@ const store = {
 
 let ws, S = null, me = { token: store.get('lc-token'), name: store.get('lc-name') || '', id: null };
 let lobby = null, lobbies = [], game = null, deadline = null, readyIds = [];
-let tab = store.get('lc-tab') || 'market';
+let tab = store.get('lc-tab') || 'town';
 const ui = { qty: {}, caravan: { dest: 'venice', guards: 1, cargo: {}, buy: {} } };
 let retry = 0;
 
@@ -44,10 +44,11 @@ function onMessage(m) {
       if (lobby) { lobby.chat.push(m.entry); renderChat(); } break;
     case 'game':
       const firstGame = !game;
-      const prevTurn = game?.turn;
+      const prevTurn = game?.turn; const hadTrial = !!game?.me?.trial;
       game = m.state; deadline = m.deadline; readyIds = m.readyIds;
       route(); renderGame(firstGame || prevTurn !== game.turn);
       if (prevTurn !== undefined && prevTurn !== game.turn) toast(`A new month: ${game.date}`);
+      if (game.me?.trial && !hadTrial) toast('You are summoned to court! See the notice at the top of the screen.', true);
       if (game.status === 'finished' && prevTurn !== undefined && !$('#modal').dataset.shownEnd) showEnd();
       break;
     case 'actionResult': toast(m.ok ? m.message : m.error, !m.ok); break;
@@ -67,7 +68,7 @@ function route() {
 
 function toast(text, err) {
   const d = document.createElement('div'); d.className = 'toast' + (err ? ' err' : ''); d.textContent = text;
-  const box = $('#toasts'); box.appendChild(d); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => d.remove(), 2800);
+  const box = $('#toasts'); box.appendChild(d); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => d.remove(), Math.max(2800, text.length * 45));
 }
 
 // ---------- Browser ----------
@@ -123,8 +124,13 @@ for (const [f, i] of [['#l-chat-form', '#l-chat-input'], ['#g-chat-form', '#g-ch
 }
 
 // ---------- Game ----------
-const TABS = [['market', 'Market Square'], ['map', 'Trade Map'], ['office', 'Counting House'], ['society', 'Society'], ['standings', 'Standings']];
-if (!TABS.some(t => t[0] === tab)) tab = 'market';
+const TABS = [['town', 'Augsburg'], ['market', 'Market Square'], ['map', 'Trade Map'], ['office', 'Counting House'], ['townhall', 'Town Hall'],
+  ['church', 'Church'], ['home', 'Home'], ['tavern', 'Tavern'], ['alley', 'Back Alley'], ['standings', 'Standings']];
+// Clickable areas on art/px/town.png (360x200), in percent: [tab, left, top, width, height, label]
+const HOTSPOTS = [['map', 0, 25, 12.2, 54, 'City Gate'], ['church', 12.8, 0, 13.9, 79, 'Church'], ['townhall', 27.2, 13, 14.4, 66, 'Town Hall'],
+  ['market', 42.2, 55, 16.7, 24, 'Market'], ['office', 59.4, 35, 13.3, 44, 'Counting House'], ['alley', 73, 43, 5, 36, 'Back Alley'],
+  ['tavern', 78.3, 45, 11.7, 34, 'Tavern'], ['home', 90.5, 40, 9.5, 39, 'Home']];
+if (!TABS.some(t => t[0] === tab)) tab = 'town';
 function renderTabs() {
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}">${n}</button>`).join('');
   $('#g-screen-title').textContent = TABS.find(t => t[0] === tab)[1];
@@ -230,8 +236,8 @@ function renderLog() {
 }
 
 function renderPanel() {
-  const P = { market, map, office, society, standings }[tab] || market;
-  $('#panel').innerHTML = (game.me?.eliminated
+  const P = { town, market, map, office, townhall, church, home, tavern, alley, standings }[tab] || town;
+  $('#panel').innerHTML = courtBanner() + (game.me?.eliminated
     ? `<div class="sub"><h3>Your house has fallen</h3><p>House ${esc(game.me.name)} ${esc(game.me.eliminatedReason)}. You can still follow the game and chat.</p></div>` : '') + P();
 }
 
@@ -250,6 +256,7 @@ $('#panel').addEventListener('change', e => {
   if (b === 'sabTarget') { ui.sabBuilding = ''; renderPanel(); }
 });
 $('#panel').addEventListener('click', e => {
+  const go = e.target.closest('[data-go]'); if (go) { tab = go.dataset.go; store.set('lc-tab', tab); renderTabs(); renderPanel(); window.scrollTo(0, 0); return; }
   const city = e.target.closest('[data-city]'); if (city) { ui.caravan.dest = city.dataset.city; renderPanel(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, arg = b.dataset.arg;
@@ -279,6 +286,10 @@ $('#panel').addEventListener('click', e => {
     case 'slander': act('slander', { targetId: ui.slTarget || '' }); break;
     case 'borrow': act('borrow', { amount: +ui.borrow || 0 }); break;
     case 'repay': act('repay', { amount: +ui.repay || 0 }); break;
+    case 'ambush': act('ambush', { targetId: ui.amTarget || '' }); break;
+    case 'drinks': act('drinks'); break;
+    case 'rumours': act('rumours', { targetId: ui.ruTarget || '' }); break;
+    case 'trialBribe': case 'trialPlead': case 'trialAccept': act(a); break;
   }
 });
 
@@ -382,50 +393,95 @@ function office() {
   <div class="sub" style="margin-top:12px"><h3>Build</h3><div class="cards">${shop}</div></div>`;
 }
 
-// ---- Society ----
-function society() {
-  const m = game.me, c = m.character, next = S.TITLES[m.title + 1];
+// ---- Town hub & rooms ----
+function scene(img, alt, side = '') {
+  return side ? `<div class="split"><div class="scene"><img src="art/px/${img}" alt="${alt}"></div>${side}</div>` : `<div class="scene"><img src="art/px/${img}" alt="${alt}"></div>`;
+}
+function courtBanner() {
+  const tr = game.me?.trial; if (!tr) return '';
+  return `<div class="sub court"><h3>⚖ Summons to court</h3><p>You stand accused of <b>${esc(tr.crime)}</b>. If convicted: a fine of up to ${fmt(tr.fine)} fl and −${tr.prestige} prestige.
+    The court sits at the end of ${tr.turn === undefined || tr.turn === game.turn ? 'next month' : 'this month'}. If you do nothing, you'll be tried in your absence.</p>
+    <div class="row"><button data-act="trialBribe">Bribe the judge (${fmt(Math.round(tr.fine * 0.6))} fl, risky)</button>
+    <button data-act="trialPlead">Plead innocence (${Math.round((0.3 + Math.min(0.3, game.me.prestige / 2000)) * 100)}% chance)</button>
+    <button data-act="trialAccept">Accept the verdict (less disgrace)</button></div></div>`;
+}
+function town() {
+  const spots = HOTSPOTS.map(([t, l, tp, w, h, label]) => `<button class="hot" data-go="${t}" style="left:${l}%;top:${tp}%;width:${w}%;height:${h}%" aria-label="${label}"><span>${label}</span></button>`).join('');
+  const m = game.me;
+  const tips = [];
+  if (!m.buildings.length) tips.push('Visit the <b>Counting House</b> to build your first estate.');
+  if (!m.character.married) tips.push('Without an heir, your house dies with you. Look for a spouse in the <b>Tavern</b>.');
+  if (m.caravans.length === 0 && Object.values(m.warehouse).some(v => v > 30)) tips.push('Your warehouse is filling up. Send a caravan from the <b>City Gate</b>.');
+  if (S.TITLES[m.title + 1] && m.prestige >= S.TITLES[m.title + 1].prestige) tips.push(`You have enough prestige to become <b>${S.TITLES[m.title + 1].name}</b>. Go to the <b>Town Hall</b>.`);
+  return `<div class="hub scene"><img src="art/px/town.png" alt="The streets of Augsburg">${spots}</div>
+    <div class="cols2" style="margin-top:12px"><div class="sub"><h3>Steward's advice</h3>${tips.length ? `<ul>${tips.map(t => `<li>${t}</li>`).join('')}</ul>` : '<p class="muted">Your affairs are in order, my lord.</p>'}</div>
+    <div class="sub"><h3>${esc(m.name)}</h3><div class="kv"><span>Head of house</span><span>${esc(m.character.name)}, ${m.character.age}</span><span>Estates</span><span>${m.buildings.length}</span>
+    <span>Caravans</span><span>${m.caravans.length}/3</span><span>Net worth</span><span>${fmt(m.netWorth)} fl</span><span>Score</span><span>${fmt(m.score)}</span></div></div></div>`;
+}
+function rivalsOf() { return game.rivals.filter(r => r.id !== me.id && !r.eliminated); }
+function opts(list, sel) { return list.map(r => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join(''); }
+
+function townhall() {
+  const m = game.me, next = S.TITLES[m.title + 1];
   const ladder = S.TITLES.map((t, i) => `<tr class="${i === m.title ? 'up' : i < m.title ? '' : 'muted'}"><td>${i <= m.title ? '✔' : '·'} ${t.name}</td><td class="num">${fmt(t.prestige)}</td><td class="num">${fmt(t.cost)}</td></tr>`).join('');
-  const spouseName = c.married ? (FEMALE.has(c.name) ? 'Spouse' : 'Wife') : '';
-  const kids = c.children.map((k, i) => `<div class="person">${face(m.id + 'k' + i, k.name, k.age, 48)}<div>${esc(k.name)}</div><span class="age">${k.age}</span></div>`).join('');
-  const rivals = game.rivals.filter(r => r.id !== me.id && !r.eliminated);
-  const target = rivals.find(r => r.id === ui.sabTarget) || rivals[0];
-  if (target && !rivals.some(r => r.id === ui.sabTarget)) { ui.sabTarget = target.id; ui.sabBuilding = ''; }
-  if (!rivals.some(r => r.id === ui.slTarget) && rivals[0]) ui.slTarget = rivals[0].id;
-  if (target && !ui.sabBuilding && target.buildings[0]) ui.sabBuilding = target.buildings[0].id;
-  const opts = sel => rivals.map(r => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
-  const blds = target ? target.buildings.map(b => `<option value="${b.id}" ${String(b.id) === String(ui.sabBuilding) ? 'selected' : ''}>${S.BUILDINGS[b.type].name} ${'★'.repeat(b.level)}${b.damaged ? ' (burnt)' : ''}</option>`).join('') : '';
-  return `<div class="split"><div class="scene"><img src="art/px/hall.png" alt="Council hall"></div>
-    <div class="sub"><h3>Council</h3><div class="kv"><span>Mayor</span><span>${esc(game.rivals.find(r => r.id === game.mayorId)?.name || 'none')}</span>
+  return scene('hall.png', 'Council hall', `<div class="sub"><h3>Council</h3><div class="kv"><span>Mayor</span><span>${esc(game.rivals.find(r => r.id === game.mayorId)?.name || 'none')}</span>
       <span>Tax rate</span><span>${Math.round(game.taxRate * 100)}%</span><span>Your rank</span><span>${esc(m.titleName)}</span></div>
       <p class="muted" style="font-size:.85rem">Each January the council elects as Mayor the most prestigious house of Councilor rank or higher. The Mayor sets the December tax and keeps a quarter of what rival houses pay.</p>
-      ${game.mayorId === me.id ? `<div class="row"><input type="number" min="2" max="10" data-bind="tax" value="${esc(ui.tax ?? Math.round(game.taxRate * 100))}">%<button class="small" data-act="tax">Set tax</button></div>` : ''}</div></div>
-  <div class="split" style="margin-top:12px"><div class="sub"><h3>House ${esc(m.name)}, generation ${m.dynasty}</h3>
-    <div class="tree"><div class="gen"><div class="person">${face(m.id, c.name, c.age, 64)}<div><b>${esc(c.name)}</b></div><span class="age">${c.age}</span> <small class="muted">Head</small></div>
-      ${c.married ? `<div class="person">${face(m.id + 'sp', FEMALE.has(c.name) ? 'Jakob' : 'Anna', c.spouseAge, 64)}<div>${spouseName}</div><span class="age">${c.spouseAge}</span></div>` : ''}</div>
-      ${kids ? `<div class="link"></div><div class="gen">${kids}</div>` : ''}</div>
-    ${c.married ? '' : '<p style="text-align:center"><button class="primary" data-act="marry">Arrange a marriage (300 fl)</button></p>'}
-    <p class="muted" style="font-size:.88rem">When the head of the house dies, the eldest child inherits. A house without children dies with its master. Plague makes death far more likely.</p></div>
-    <div class="sub"><h3>Titles</h3><table><tr><th>Rank</th><th class="num">Prestige</th><th class="num">Fee</th></tr>${ladder}</table>
-    ${next ? `<button class="primary wide" data-act="title" ${m.prestige < next.prestige || m.gold < next.cost ? 'disabled' : ''}>Purchase ${next.name}</button>` : ''}</div></div>
-  <div class="cols2" style="margin-top:12px">
-   <div class="sub"><h3>Influence</h3>
-    <label>Alms to the Church (once a month; bigger gifts give less per florin)</label>
+      ${game.mayorId === me.id ? `<div class="row"><input type="number" min="2" max="10" data-bind="tax" value="${esc(ui.tax ?? Math.round(game.taxRate * 100))}">%<button class="small" data-act="tax">Set tax</button></div>` : ''}</div>`) +
+  `<div class="cols2" style="margin-top:12px"><div class="sub"><h3>Titles</h3><table><tr><th>Rank</th><th class="num">Prestige</th><th class="num">Fee</th></tr>${ladder}</table>
+    ${next ? `<button class="primary wide" data-act="title" ${m.prestige < next.prestige || m.gold < next.cost ? 'disabled' : ''}>Purchase ${next.name}</button>` : ''}</div>
+    <div class="sub"><h3>Imperial Loans</h3><p class="muted">Lend to the Emperor: +1 prestige per 100 fl. He promises 20% interest after 12 months, but emperors do not always pay.</p>
+    <div class="row">${m.emperorLoan ? `<span>Outstanding: ${fmt(m.emperorLoan.amount)} fl</span>` : `<input type="number" min="1000" step="500" data-bind="emperor" value="${esc(ui.emperor ?? 1000)}"><button data-act="emperor">Lend</button>`}</div></div></div>`;
+}
+function church() {
+  const m = game.me;
+  return scene('church.png', 'Church interior', `<div class="sub"><h3>The Parish</h3>
+    <label>Alms (once a month; bigger gifts give less per florin)</label>
     <div class="row"><input type="number" min="50" data-bind="donate" value="${esc(ui.donate ?? 200)}"><button data-act="donate" ${m.canDonate ? '' : 'disabled'}>Donate</button></div>
+    <label>Family chapel: 6000 fl for +120 prestige, plus 3 every month</label>
+    ${m.chapel ? '<span class="tag ok">Consecrated</span>' : '<button data-act="chapel">Endow chapel</button>'}</div>`);
+}
+function home() {
+  const m = game.me, c = m.character;
+  const kids = c.children.map((k, i) => `<div class="person">${face(m.id + 'k' + i, k.name, k.age, 48)}<div>${esc(k.name)}</div><span class="age">${k.age}</span></div>`).join('');
+  return scene('home.png', 'Your home') + `<div class="sub" style="margin-top:12px"><h3>House ${esc(m.name)}, generation ${m.dynasty}</h3>
+    <div class="tree"><div class="gen"><div class="person">${face(m.id, c.name, c.age, 64)}<div><b>${esc(c.name)}</b></div><span class="age">${c.age}</span> <small class="muted">Head</small></div>
+      ${c.married ? `<div class="person">${face(m.id + 'sp', FEMALE.has(c.name) ? 'Jakob' : 'Anna', c.spouseAge, 64)}<div>Spouse</div><span class="age">${c.spouseAge}</span></div>` : ''}</div>
+      ${kids ? `<div class="link"></div><div class="gen">${kids}</div>` : ''}</div>
+    ${c.married ? '' : '<p style="text-align:center" class="muted">You are unmarried. Look for a match in the Tavern.</p>'}
+    <p class="muted" style="font-size:.88rem">When the head of the house dies, the eldest child inherits. A house without children dies with its master. Plague makes death far more likely.</p></div>`;
+}
+function tavern() {
+  const m = game.me, rv = rivalsOf();
+  if (!rv.some(r => r.id === ui.ruTarget) && rv[0]) ui.ruTarget = rv[0].id;
+  return scene('tavern.png', 'The tavern', `<div class="sub"><h3>The Golden Tankard</h3>
+    <label>Stand the house a round (80 fl, +4 prestige, once a month)</label><button data-act="drinks" ${m.canDrinks ? '' : 'disabled'}>Buy a round</button>
     <label>Festival: 400 fl, 30 grain and 15 wine for +${25 + m.title * 5} prestige ${m.festivalIn ? `(ready in ${m.festivalIn} mo.)` : ''}</label>
     <button data-act="festival" ${m.festivalIn ? 'disabled' : ''}>Host a festival</button>
-    <label>Family chapel: 6000 fl for +120 prestige, plus 3 every month</label>
-    ${m.chapel ? '<span class="tag ok">Consecrated</span>' : '<button data-act="chapel">Endow chapel</button>'}
-    <label>Loan to the Emperor: +1 prestige per 100 fl; repaid with 20% after 12 months, if he pays</label>
-    <div class="row">${m.emperorLoan ? `<span>Outstanding: ${fmt(m.emperorLoan.amount)} fl</span>` : `<input type="number" min="1000" step="500" data-bind="emperor" value="${esc(ui.emperor ?? 1000)}"><button data-act="emperor">Lend</button>`}</div></div>
-   <div class="sub"><h3>Intrigue</h3>
-    <div class="row"><button data-act="watch">${m.watchmen ? 'Dismiss watchmen' : 'Hire watchmen (30 fl/mo)'}</button>${m.watchmen ? '<span class="tag ok">Guarded</span>' : ''}</div>
-    ${rivals.length ? `<p class="muted" style="font-size:.85rem">One scheme a month. If your agents are caught, the whole city will know.</p>
-    <div class="cols2 tight"><label>Rival <select data-bind="sabTarget">${opts(ui.sabTarget)}</select></label>
-    <label>Building <select data-bind="sabBuilding">${blds || '<option value="">(none)</option>'}</select></label></div>
-    <button data-act="sabotage" ${m.canIntrigue && blds ? '' : 'disabled'}>Hire arsonists (400 fl)</button>
-    <label>Slander</label><div class="row"><select data-bind="slTarget">${opts(ui.slTarget)}</select><button data-act="slander" ${m.canIntrigue ? '' : 'disabled'}>Spread rumours (250 fl)</button></div>`
-    : '<p class="muted">No rivals to scheme against.</p>'}</div></div>`;
+    ${m.character.married ? '' : '<label>Courtship: a match and a wedding (300 fl)</label><button class="primary" data-act="marry">Seek a spouse</button>'}</div>`) +
+  `<div class="sub" style="margin-top:12px"><h3>Loose Tongues</h3><p class="muted">For 40 fl, a tipsy clerk will tell you roughly how a rival's house stands.</p>
+    ${rv.length ? `<div class="row"><select data-bind="ruTarget">${opts(rv, ui.ruTarget)}</select><button data-act="rumours">Listen for rumours</button></div>` : '<p class="muted">No rivals.</p>'}</div>`;
+}
+function alley() {
+  const m = game.me, rv = rivalsOf();
+  const target = rv.find(r => r.id === ui.sabTarget) || rv[0];
+  if (target && !rv.some(r => r.id === ui.sabTarget)) { ui.sabTarget = target.id; ui.sabBuilding = ''; }
+  if (!rv.some(r => r.id === ui.slTarget) && rv[0]) ui.slTarget = rv[0].id;
+  if (!rv.some(r => r.id === ui.amTarget) && rv[0]) ui.amTarget = rv[0].id;
+  if (target && !ui.sabBuilding && target.buildings[0]) ui.sabBuilding = target.buildings[0].id;
+  const blds = target ? target.buildings.map(b => `<option value="${b.id}" ${String(b.id) === String(ui.sabBuilding) ? 'selected' : ''}>${S.BUILDINGS[b.type].name} ${'★'.repeat(b.level)}${b.damaged ? ' (burnt)' : ''}</option>`).join('') : '';
+  const can = m.canIntrigue ? '' : 'disabled';
+  return scene('alley.png', 'A dark alley', `<div class="sub"><h3>Protection</h3><p class="muted">Watchmen cost 30 fl a month and make arson far less likely to succeed against you.</p>
+    <button data-act="watch">${m.watchmen ? 'Dismiss watchmen' : 'Hire watchmen'}</button> ${m.watchmen ? '<span class="tag ok">Guarded</span>' : ''}
+    <p class="muted" style="font-size:.85rem">One scheme a month. Agents who are caught land you in court.</p></div>`) +
+  (rv.length ? `<div class="cols2" style="margin-top:12px">
+    <div class="sub"><h3>Arson (400 fl)</h3><div class="cols2 tight"><label>Rival <select data-bind="sabTarget">${opts(rv, ui.sabTarget)}</select></label>
+      <label>Building <select data-bind="sabBuilding">${blds || '<option value="">(none)</option>'}</select></label></div>
+      <button data-act="sabotage" ${blds ? can : 'disabled'}>Hire arsonists</button>
+      <h3>Slander (250 fl)</h3><div class="row"><select data-bind="slTarget">${opts(rv, ui.slTarget)}</select><button data-act="slander" ${can}>Spread rumours</button></div></div>
+    <div class="sub"><h3>Highwaymen (500 fl)</h3><p class="muted">Ambush a rival's laden caravan on the road and take half its value. Guards make success less likely.</p>
+      <div class="row"><select data-bind="amTarget">${rv.map(r => `<option value="${r.id}" ${r.id === ui.amTarget ? 'selected' : ''}>${esc(r.name)} (${r.caravans} on the road)</option>`).join('')}</select>
+      <button data-act="ambush" ${can}>Set the ambush</button></div></div></div>` : '<div class="sub" style="margin-top:12px"><p class="muted">No rivals to scheme against.</p></div>');
 }
 
 // ---- Standings ----

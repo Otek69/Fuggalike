@@ -97,3 +97,45 @@ test('views hide rival private data', () => {
   assert.ok(v.me.gold !== undefined);
   assert.strictEqual(v.rivals.find(r => r.id === 'p1').gold, undefined);
 });
+
+test('caught intrigue leads to a trial that can be resolved', () => {
+  const g = mk();
+  const a = G.getPlayer(g, 'p0'), b = G.getPlayer(g, 'p1');
+  b.buildings.push({ id: 99, type: 'farm', level: 1, damaged: 0 });
+  a.gold = 5000; a.prestige = 100;
+  g.rng = () => 0.1; // success and caught
+  assert.ok(G.applyAction(g, 'p0', 'sabotage', { targetId: 'p1', buildingId: 99 }).ok);
+  assert.ok(a.trial);
+  g.rng = () => 0.9; // plead fails
+  assert.ok(G.applyAction(g, 'p0', 'trialPlead').ok);
+  assert.strictEqual(a.trial, null);
+  assert.ok(a.prestige < 100);
+});
+
+test('unanswered trial is decided at the end of the following month', () => {
+  const g = mk();
+  const a = G.getPlayer(g, 'p0'); a.gold = 2000;
+  a.trial = { crime: 'slander', fine: 300, prestige: 10, victimId: 'p1' };
+  g.rng = () => 0.99;
+  G.endTurn(g); assert.ok(a.trial, 'court sits next month');
+  G.endTurn(g); assert.strictEqual(a.trial, null);
+});
+
+test('ambush strips a rival caravan', () => {
+  const g = mk();
+  const a = G.getPlayer(g, 'p0'), b = G.getPlayer(g, 'p1');
+  a.gold = 2000; b.warehouse.cloth = 50;
+  g.rng = () => 0.99;
+  assert.ok(G.applyAction(g, 'p1', 'sendCaravan', { dest: 'antwerp', cargo: { cloth: 50 } }).ok);
+  g.rng = () => 0.5; // success, not caught
+  const r = G.applyAction(g, 'p0', 'ambush', { targetId: 'p1' });
+  assert.ok(r.ok, r.error);
+  assert.deepStrictEqual(b.caravans[0].cargo, {});
+  assert.ok(a.gold > 2000);
+});
+
+test('tavern rumours reveal rival info', () => {
+  const g = mk();
+  const r = G.applyAction(g, 'p0', 'rumours', { targetId: 'p1' });
+  assert.ok(r.ok && /florins/.test(r.message));
+});

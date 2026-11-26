@@ -395,5 +395,163 @@ def building_cards():
             for i in range(3): d.point((48 + i * 2, 34 - i), fill=P['winlit'])
         save(im, f'bld-{kind}.png')
 
+
+def town_view():
+    """Clickable hub: a street panorama, 360x200. Slot x-ranges are mirrored in public/app.js HOTSPOTS."""
+    rng = random.Random(21); W, H = 360, 200
+    im, d = new(W, H); sky(d, W, 150, rng)
+    # distant hills and rooftops
+    d.polygon([(0, 110), (60, 86), (140, 100), (220, 80), (300, 96), (360, 84), (360, 150), (0, 150)], fill=(126, 150, 98))
+    x = 0
+    while x < W:
+        w = rng.randint(18, 26); house(d, x, 128, w, rng.randint(18, 28), rng); x += w
+    GY = 158  # street line
+    # City gate 0-44
+    for tx in (2, 30):
+        d.rectangle((tx, 70, tx + 12, GY), fill=P['stone'], outline=P['ink'])
+        d.polygon([(tx - 2, 70), (tx + 6, 54), (tx + 14, 70)], fill=P['roof2'], outline=P['ink'])
+        for yy in range(80, GY - 6, 12): d.rectangle((tx + 4, yy, tx + 7, yy + 5), fill=P['ink'])
+    d.rectangle((14, 92, 30, GY), fill=P['stone2'], outline=P['ink']); d.chord((15, 112, 29, 140), 180, 360, fill=P['ink']); d.rectangle((15, 126, 29, GY), fill=P['ink'])
+    for xx in range(16, 29, 3): d.line((xx, 118, xx, 140), fill=P['beam'])
+    d.rectangle((14, 88, 30, 92), fill=P['stone'], outline=P['ink'])
+    for xx in range(14, 31, 4): d.rectangle((xx, 85, xx + 2, 88), fill=P['stone'], outline=P['ink'])
+    # Church 46-96
+    d.rectangle((48, 92, 94, GY), fill=P['stone'], outline=P['ink'])
+    d.polygon([(46, 92), (71, 70), (96, 92)], fill=P['slate'], outline=P['ink'])
+    d.rectangle((64, 30, 78, 92), fill=P['stone'], outline=P['ink'])
+    d.polygon([(62, 30), (71, 2), (80, 30)], fill=P['green2'], outline=P['ink']); d.line((71, 2, 71, -4), fill=P['gold'])
+    d.ellipse((66, 40, 76, 50), fill=P['gold'], outline=P['ink'])
+    d.chord((64, 96, 78, 124), 180, 360, fill=P['red']); d.rectangle((64, 110, 78, 124), fill=P['blue']); d.line((71, 96, 71, 124), fill=P['ink']); d.line((64, 112, 78, 112), fill=P['ink'])
+    for wx in (52, 84): d.chord((wx - 3, 100, wx + 5, 120), 180, 360, fill=P['blue']); d.rectangle((wx - 3, 110, wx + 5, 120), fill=P['red'])
+    d.chord((64, 134, 78, 162), 180, 360, fill=P['door'], outline=P['ink']); d.rectangle((64, 148, 78, GY), fill=P['door'], outline=P['ink'])
+    # Town hall 98-150
+    d.rectangle((100, 84, 148, GY), fill=(206, 186, 150), outline=P['ink'])
+    for i in range(6): d.rectangle((100 + i * 4, 84 - i * 5, 148 - i * 4, 84 - i * 5 + 5), fill=(206, 186, 150), outline=P['ink'])
+    d.rectangle((118, 40, 130, 60), fill=(206, 186, 150), outline=P['ink']); d.polygon([(116, 40), (124, 26), (132, 40)], fill=P['roof'], outline=P['ink'])
+    d.ellipse((119, 44, 129, 54), fill=P['white'], outline=P['ink']); d.line((124, 49, 124, 46), fill=P['ink']); d.line((124, 49, 127, 49), fill=P['ink'])
+    for wx in range(104, 146, 9):
+        d.rectangle((wx, 94, wx + 5, 104), fill=P['win'], outline=P['ink']); d.rectangle((wx, 112, wx + 5, 122), fill=P['winlit'], outline=P['ink'])
+    d.rectangle((116, 134, 132, GY), fill=P['door'], outline=P['ink']); d.rectangle((112, 128, 136, 132), fill=P['stone2'], outline=P['ink'])
+    for fx in (106, 140): d.line((fx, 128, fx, 140), fill=P['ink']); d.rectangle((fx + 1, 128, fx + 6, 134), fill=P['red'])
+    # Market 152-212: open square with stalls
+    cobbles(d, 152, 128, 212, GY, rng)
+    stall(d, 156, 146, rng, 20); stall(d, 184, 142, rng, 22); stall(d, 168, 158, rng, 20)
+    for _ in range(5): person(d, rng.randint(154, 210), rng.randint(136, 157), rng, h=12)
+    # Counting house 214-262 (the player's own house)
+    house(d, 214, GY, 48, 54, random.Random(77), roof=(P['roof'], P['roof2'], P['roofhi']), lit=True)
+    d.line((260, 120, 268, 120), fill=P['ink']); d.ellipse((262, 120, 272, 130), fill=P['gold'], outline=P['ink']); d.point((267, 125), fill=P['ink'])
+    # Alley 264-280: a dark gap
+    d.rectangle((264, 96, 280, GY), fill=(36, 30, 40)); d.polygon([(264, 96), (272, 86), (280, 96)], fill=(36, 30, 40))
+    d.rectangle((268, 128, 276, GY), fill=(22, 18, 26)); person(d, 272, GY - 2, rng, color=(40, 36, 44), h=13, hat=(20, 16, 22))
+    d.point((271, GY - 13), fill=P['winlit']); d.point((273, GY - 13), fill=P['winlit'])
+    # Tavern 282-324
+    house(d, 282, GY, 42, 42, random.Random(31), roof=(P['beam2'], P['beam'], P['wood3']), lit=True)
+    d.line((280, 126, 290, 126), fill=P['ink']); d.rectangle((282, 127, 292, 137), fill=P['wood3'], outline=P['ink'])
+    d.rectangle((285, 129, 289, 135), fill=P['gold']); d.rectangle((289, 130, 290, 133), fill=P['gold'])
+    for bx in (316, 320): barrel(d, bx, GY)
+    d.point((300, 146), fill=P['winlit'])
+    # Home 326-360
+    house(d, 326, GY, 34, 48, random.Random(55), roof=(P['slate'], P['slate2'], (110, 120, 132)), lit=True)
+    tree(d, 356, GY - 4, rng, 8)
+    # street and people
+    cobbles(d, 0, GY + 1, W, H, rng)
+    d.line((0, GY + 1, W, GY + 1), fill=P['mortar'])
+    cart(d, 40, 186); horse(d, 78, 186)
+    for _ in range(16):
+        px, py = rng.randint(4, W - 4), rng.randint(GY + 8, H - 2)
+        person(d, px, py, rng, h=14 + (py - GY) // 8, facing=rng.choice([-1, 1]))
+    save(im, 'town.png')
+
+def room(name, seed, kind):
+    rng = random.Random(seed); W, H = 320, 180
+    walls = {'church': (196, 186, 166), 'tavern': (110, 76, 46), 'home': (176, 150, 112)}[kind]
+    im, d = new(W, H, P['wood2'])
+    bx0, by0, bx1, by1 = (110, 10, 210, 100) if kind == 'church' else (80, 24, 240, 96)
+    d.rectangle((bx0, by0, bx1, by1), fill=walls)
+    d.polygon([(0, 0), (W, 0), (bx1, by0), (bx0, by0)], fill=shade(walls, .6) if kind == 'church' else P['wood2'])
+    if kind != 'church':
+        for i in range(0, W + 1, 24): d.line((i, 0, bx0 + (bx1 - bx0) * i / W, by0), fill=P['beam'])
+    d.polygon([(0, 0), (bx0, by0), (bx0, by1), (0, H)], fill=shade(walls, .82))
+    d.polygon([(W, 0), (bx1, by0), (bx1, by1), (W, H)], fill=shade(walls, .7))
+    floor = (150, 140, 124) if kind == 'church' else P['floor1']
+    d.polygon([(0, H), (bx0, by1), (bx1, by1), (W, H)], fill=floor)
+    for i in range(-10, 21):
+        fx = bx0 + (bx1 - bx0) * (i / 10); d.line((fx, by1, W / 2 + (fx - W / 2) * 3, H), fill=shade(floor, .85))
+    if kind == 'church':
+        for (x0, x1) in ((20, 50), (60, 86)):  # side windows left
+            d.polygon([(x0, 40 - x0 / 6), (x1, 44 - x1 / 6), (x1, 96), (x0, 104)], fill=P['blue'], outline=P['ink'])
+            d.polygon([(x0 + 3, 60), (x1 - 3, 60), (x1 - 3, 80), (x0 + 3, 80)], fill=P['red'])
+        for (x0, x1) in ((234, 260), (270, 300)):
+            d.polygon([(x0, 44 - (W - x0) / 6 + 40), (x1, 40 - (W - x1) / 6 + 40), (x1, 104), (x0, 96)], fill=P['blue'], outline=P['ink'])
+            d.polygon([(x0 + 3, 62), (x1 - 3, 62), (x1 - 3, 82), (x0 + 3, 82)], fill=P['gold'])
+        d.chord((140, 14, 180, 54), 180, 360, fill=P['blue'], outline=P['ink']); d.rectangle((140, 34, 180, 70), fill=P['blue'], outline=P['ink'])
+        for i, c in enumerate((P['red'], P['gold'], P['green3'], P['red'])):
+            d.rectangle((143 + i * 9, 38, 149 + i * 9, 66), fill=c)
+        d.rectangle((140, 80, 180, 98), fill=P['white'], outline=P['ink']); d.rectangle((140, 84, 180, 86), fill=P['gold'])
+        d.line((160, 72, 160, 80), fill=P['gold']); d.line((156, 75, 164, 75), fill=P['gold'])
+        for cx in (146, 174): d.rectangle((cx, 74, cx + 1, 80), fill=P['white']); d.point((cx, 73), fill=P['winlit'])
+        for row in range(5):
+            y = 112 + row * 14; spread = 40 + row * 18
+            for side in (-1, 1):
+                x0 = 160 + side * 10; x1 = 160 + side * spread
+                d.rectangle((min(x0, x1), y, max(x0, x1), y + 5), fill=P['wood'], outline=P['ink'])
+                for k in range(2): person(d, 160 + side * (20 + k * 14 + row * 6), y, rng, h=11 + row, hat=None)
+        person(d, 160, 100, rng, color=P['white'], h=14, hat=P['red'])
+    elif kind == 'tavern':
+        d.rectangle((130, 40, 190, 96), fill=P['stone2'], outline=P['ink']); d.rectangle((142, 62, 178, 96), fill=P['ink'])
+        for i in range(10): d.point((150 + rng.randint(0, 20), 80 + rng.randint(0, 14)), fill=rng.choice([(240, 120, 40), P['gold'], (220, 60, 30)]))
+        d.polygon([(146, 96), (160, 74), (174, 96)], fill=(230, 110, 40)); d.polygon([(152, 96), (160, 82), (168, 96)], fill=P['gold'])
+        for bx in range(88, 124, 8): barrel(d, bx, 94); barrel(d, bx + 2, 87)
+        d.rectangle((196, 50, 236, 54), fill=P['wood'], outline=P['ink'])
+        for mx in range(200, 234, 6): d.rectangle((mx, 44, mx + 3, 50), fill=P['stone'], outline=P['ink'])
+        for (tx, ty, tw) in ((40, 130, 50), (130, 150, 60), (230, 126, 50), (70, 172, 40), (220, 170, 50)):
+            for k in range(3): person(d, tx + 6 + k * (tw // 3), ty - 4, rng, h=14 + (ty - 120) // 10, facing=rng.choice([-1, 1]))
+            d.rectangle((tx, ty - 6, tx + tw, ty), fill=P['wood3'], outline=P['ink'])
+            for k in range(2): d.rectangle((tx + 8 + k * 20, ty - 10, tx + 11 + k * 20, ty - 6), fill=P['stone'], outline=P['ink'])
+        person(d, 216, 96, rng, color=P['white'], h=18)
+        for lx in (60, 260): d.line((lx, 0, lx, 20), fill=P['ink']); d.rectangle((lx - 3, 20, lx + 3, 26), fill=P['winlit'], outline=P['ink'])
+    else:  # home
+        d.rectangle((126, 40, 194, 96), fill=P['stone'], outline=P['ink']); d.rectangle((140, 66, 180, 96), fill=P['ink'])
+        d.polygon([(148, 96), (160, 78), (172, 96)], fill=(230, 110, 40)); d.rectangle((122, 36, 198, 42), fill=P['wood'], outline=P['ink'])
+        d.rectangle((90, 34, 116, 70), fill=P['red'], outline=P['gold']); d.rectangle((96, 42, 110, 62), fill=P['gold'])
+        d.rectangle((204, 34, 230, 70), fill=P['blue'], outline=P['gold']); d.ellipse((210, 44, 224, 58), fill=P['white'])
+        d.polygon([(20, 40), (54, 50), (54, 92), (20, 96)], fill=P['sky2'], outline=P['ink'])
+        d.line((37, 45, 37, 94), fill=P['beam']); d.line((20, 68, 54, 71), fill=P['beam'])
+        d.polygon([(100, 128), (220, 128), (236, 150), (84, 150)], fill=P['wood3'], outline=P['ink']); d.rectangle((84, 150, 236, 156), fill=P['wood'], outline=P['ink'])
+        for k in range(4): d.ellipse((108 + k * 28, 134, 118 + k * 28, 140), fill=P['white'], outline=P['ink'])
+        d.ellipse((152, 130, 168, 138), fill=P['gold'], outline=P['ink'])
+        for (px, h, col) in ((96, 26, P['red']), (224, 26, P['blue']), (130, 16, P['green3']), (190, 14, (150, 90, 150))):
+            person(d, px, 128, rng, color=col, h=h)
+        d.rectangle((250, 120, 300, 150), fill=P['wood'], outline=P['ink']); d.rectangle((252, 122, 298, 136), fill=P['white'], outline=P['ink']); d.rectangle((252, 112, 260, 122), fill=P['wood2'], outline=P['ink'])
+    save(im, name)
+
+def alley():
+    rng = random.Random(13); W, H = 320, 180
+    im, d = new(W, H, (18, 16, 30))
+    for _ in range(60): d.point((rng.randrange(W), rng.randrange(70)), fill=(220, 220, 240))
+    d.ellipse((250, 12, 266, 28), fill=(236, 232, 200))
+    for side in (0, 1):
+        x = 0 if side == 0 else 210
+        while (x < 110) if side == 0 else (x < W):
+            w = rng.randint(28, 40); h = rng.randint(90, 130)
+            d.rectangle((x, H - 40 - h, x + w, H - 40), fill=(44, 38, 56), outline=(14, 12, 20))
+            for yy in range(H - 30 - h, H - 50, 14):
+                for xx in range(x + 4, x + w - 6, 10):
+                    d.rectangle((xx, yy, xx + 4, yy + 6), fill=P['winlit'] if rng.random() < .2 else (30, 28, 40))
+            x += w
+    d.polygon([(110, 140), (210, 140), (W, H), (0, H)], fill=(52, 48, 56))
+    for y in range(144, H, 4):
+        for xx in range(rng.randint(0, 6), W, 8): d.point((xx, y), fill=(38, 34, 42))
+    d.line((200, 60, 200, 140), fill=P['ink']); d.line((200, 60, 214, 60), fill=P['ink'])
+    d.rectangle((210, 60, 218, 70), fill=P['winlit'], outline=P['ink'])
+    d.polygon([(206, 70), (222, 70), (240, 140), (188, 140)], fill=(58, 52, 50))
+    for (px, h) in ((150, 30), (176, 30), (130, 26)):
+        person(d, px, 160, rng, color=(40, 36, 48), h=h, hat=(24, 20, 28))
+    d.rectangle((160, 136, 166, 142), fill=P['gold'], outline=P['ink'])
+    barrel(d, 230, 160); crate(d, 240, 166, 8); crate(d, 86, 170, 8)
+    save(im, 'alley.png')
+
+town_view(); room('church.png', 41, 'church'); room('tavern.png', 42, 'tavern'); room('home.png', 43, 'home'); alley()
+
 market_square(); interior('office.png', 3, 'office'); interior('hall.png', 4, 'hall'); parchment_map(); textures(); building_cards()
 print('art written to', os.path.abspath(OUT))

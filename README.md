@@ -19,9 +19,11 @@ Keep your bloodline alive and undermine your rivals along the way.
 - **Status**: church alms, festivals, a family chapel, loans to the Emperor, six purchasable titles,
   and a yearly mayoral election (the Mayor sets taxes and keeps a cut).
 - **Dynasty**: marriage, children, ageing, death, and succession by heirs. A house with no heir dies with its master.
-- **Intrigue**: arson, slander and watchmen. Get caught and the whole city knows.
+- **A clickable town view** as the main screen: Market, Counting House, City Gate (to the trade map), Town Hall, Church, Home, Tavern and Back Alley.
+- **Tavern**: rounds of drinks, festivals, courtship, and rumours about rivals' affairs.
+- **Intrigue**: arson, slander, highwaymen who ambush rival caravans, and watchmen to defend yourself. If your agents are caught you face **trial**: bribe the judge, plead, or accept the verdict.
 - **Random events**: plague, war, poor or good harvests, trade fairs, spice fleets, robber knights.
-- A wooden-frame, early-90s style interface with four main screens: Market Square, Trade Map, Counting House and Society.
+- A wooden-frame, early-90s style interface with a clickable town and separate rooms for each building.
 - Original procedurally generated pixel art (`tools/genart.py` draws the scenes, map and estates). Merchant portraits are generated in the browser, seeded by name and age. Works down to phone width.
 
 ## Run it
