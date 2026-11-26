@@ -170,3 +170,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .hot:hover span { opacity: 1; background: var(--gold); }
 .court { border-color: #8a2a20; box-shadow: inset 0 0 0 2px #b8453a; margin-bottom: 12px; }
 @media (max-width: 700px) { .hot span { font-size: .65rem; padding: 0 3px; } }
+
+.portraits { display: flex; gap: 6px; flex-wrap: wrap; }
+.pbtn { padding: 3px; background: rgba(0,0,0,.3); }
+.pbtn.active { background: var(--gold); }
+.pbtn .portrait { box-shadow: none; }
+.letter { background: linear-gradient(#f4e2b4, #d6b77a); color: var(--ink); border: 2px solid var(--edge); padding: 8px 12px; margin-bottom: 8px; }
+.letter p { margin: 4px 0; font-style: italic; }
+.letter button { color: var(--parch); }
+.notice { margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.suitor { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px dashed #4a3420; }
+.workers { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.workers input { flex: 1; padding: 0; }

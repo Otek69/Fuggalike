@@ -33,7 +33,9 @@
         <label>Game length <select id="c-years"><option value="10">10 years</option><option value="20" selected>20 years</option><option value="30">30 years</option><option value="50">50 years</option></select></label>
         <label>Month timer <select id="c-turn"><option value="45">45 s</option><option value="90" selected>90 s</option><option value="180">3 min</option><option value="600">10 min</option></select></label>
         <label>Starting gold <select id="c-gold"><option value="1500">1500 fl</option><option value="2000" selected>2000 fl</option><option value="4000">4000 fl</option></select></label>
+        <label>Difficulty <select id="c-diff"><option value="easy">Easy: passive AI rivals</option><option value="normal" selected>Normal</option><option value="hard">Hard: rich, scheming AI</option></select></label>
       </div>
+      <label class="check"><input type="checkbox" id="c-amb" checked> Secret ambitions (3 per house, +80 prestige each)</label>
       <label class="check"><input type="checkbox" id="c-private"> Private (join by code only)</label>
       <button id="create" class="primary">Create lobby</button>
       <div class="howto">
@@ -51,6 +53,8 @@
       <div class="row between"><span id="l-settings" class="muted"></span><span>Code <b id="l-code" class="code"></b> <button id="l-copy" class="small">Copy invite link</button></span></div>
       <div class="cols2">
         <div>
+          <h3>Your portrait</h3>
+          <div id="l-portraits" class="portraits"></div>
           <h3>Houses</h3>
           <ul id="l-members" class="members"></ul>
           <div class="row">

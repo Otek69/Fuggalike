@@ -7,6 +7,8 @@ const { WebSocketServer } = require('ws');
 const G = require('./game');
 
 const PORT = Number(process.env.PORT) || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+const SAVE_FILE = path.join(DATA_DIR, 'state.json');
 const PUBLIC = path.join(__dirname, '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -38,11 +40,12 @@ function send(ws, msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m
 function lobbySummary(l) {
   return { id: l.id, name: l.name, host: l.members.find(m => m.id === l.hostId)?.name,
     players: l.members.length, max: l.settings.maxPlayers, status: l.status,
-    years: l.settings.years, turnSeconds: l.settings.turnSeconds, private: l.settings.private };
+    years: l.settings.years, turnSeconds: l.settings.turnSeconds, private: l.settings.private,
+    difficulty: l.settings.difficulty, ambitions: l.settings.ambitions };
 }
 function lobbyView(l) {
   return { ...lobbySummary(l), code: l.code, hostId: l.hostId, settings: l.settings,
-    members: l.members.map(m => ({ id: m.id, name: m.name, isBot: m.isBot, ready: m.ready,
+    members: l.members.map(m => ({ id: m.id, name: m.name, isBot: m.isBot, ready: m.ready, portrait: m.portrait || 0,
       connected: m.isBot || !!sessions.get(m.token)?.ws })),
     chat: l.chat.slice(-60) };
 }
@@ -91,13 +94,16 @@ function closeLobby(l) { clearInterval(l.timer); lobbies.delete(l.id); broadcast
 function startGame(l) {
   l.status = 'playing';
   l.game = G.createGame({ id: l.id, years: l.settings.years, startGold: l.settings.startGold,
-    players: l.members.map(m => ({ id: m.id, name: m.name, isBot: m.isBot })) });
+    difficulty: l.settings.difficulty, ambitions: l.settings.ambitions,
+    players: l.members.map(m => ({ id: m.id, name: m.name, isBot: m.isBot, portrait: m.portrait || 0 })) });
   for (const p of l.game.players) if (p.isBot) G.botAct(l.game, p);
   l.deadline = Date.now() + l.settings.turnSeconds * 1000;
-  l.timer = setInterval(() => { if (Date.now() >= l.deadline) advance(l); }, 500);
+  startTimer(l);
   lobbyChat(l, null, 'The game has begun. Good fortune!', true);
+  saveSoon();
   broadcastLobby(l); broadcastGame(l); broadcastLobbyList();
 }
+function startTimer(l) { clearInterval(l.timer); l.timer = setInterval(() => { if (Date.now() >= l.deadline) advance(l); }, 500); }
 function maybeAdvance(l) {
   if (!l.game || l.game.status !== 'playing') return;
   const waiting = l.game.players.filter(p => {
@@ -121,6 +127,7 @@ function advance(l) {
     broadcastLobby(l); broadcastLobbyList();
   }
   broadcastGame(l);
+  saveSoon();
 }
 
 // ---------- WebSocket protocol ----------
@@ -147,6 +154,8 @@ const handlers = {
         turnSeconds: Math.min(600, Math.max(15, Number(st.turnSeconds) || 90)),
         startGold: Math.min(10000, Math.max(500, Number(st.startGold) || 2000)),
         private: !!st.private,
+        difficulty: ['easy', 'normal', 'hard'].includes(st.difficulty) ? st.difficulty : 'normal',
+        ambitions: st.ambitions !== false,
       },
       members: [], chat: [], status: 'waiting', game: null, timer: null, deadline: null,
     };
@@ -182,14 +191,22 @@ const handlers = {
     if (st.maxPlayers) l.settings.maxPlayers = Math.min(8, Math.max(l.members.length, Number(st.maxPlayers)));
     if (st.startGold) l.settings.startGold = Math.min(10000, Math.max(500, Number(st.startGold)));
     if ('private' in st) l.settings.private = !!st.private;
+    if (['easy', 'normal', 'hard'].includes(st.difficulty)) l.settings.difficulty = st.difficulty;
+    if ('ambitions' in st) l.settings.ambitions = !!st.ambitions;
     broadcastLobby(l); broadcastLobbyList();
+  },
+  setPortrait(s, msg) {
+    const l = lobbies.get(s.lobbyId); if (!l || l.status !== 'waiting') return;
+    const m = l.members.find(x => x.token === s.token); if (!m) return;
+    m.portrait = Math.max(0, Math.min(7, Math.floor(Number(msg.portrait) || 0)));
+    broadcastLobby(l);
   },
   addBot(s) {
     const l = lobbies.get(s.lobbyId); if (!l || l.hostId !== s.id || l.status !== 'waiting') return;
     if (l.members.length >= l.settings.maxPlayers) return send(s.ws, { type: 'error', error: 'The lobby is full.' });
     const used = new Set(l.members.map(m => m.name));
     const name = BOT_NAMES.find(n => !used.has(n)) || 'Steward ' + l.members.length;
-    l.members.push({ id: 'bot-' + id(3), name, isBot: true, ready: true, token: null });
+    l.members.push({ id: 'bot-' + id(3), name, isBot: true, ready: true, token: null, portrait: crypto.randomInt(8) });
     broadcastLobby(l); broadcastLobbyList();
   },
   kick(s, msg) {
@@ -265,6 +282,36 @@ setInterval(() => {
     }
   }
 }, 60 * 1000);
+
+// ---------- Persistence: everything is saved so a restart doesn't lose games ----------
+let saveTimer = null;
+function saveSoon() { if (!saveTimer) saveTimer = setTimeout(saveNow, 1000); }
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  try {
+    const data = {
+      version: 1, savedAt: Date.now(),
+      sessions: [...sessions.values()].map(s => ({ token: s.token, id: s.id, name: s.name, lobbyId: s.lobbyId })),
+      lobbies: [...lobbies.values()].map(l => ({ ...l, timer: null, game: l.game ? { ...l.game, rng: null } : null })),
+    };
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(SAVE_FILE + '.tmp', JSON.stringify(data));
+    fs.renameSync(SAVE_FILE + '.tmp', SAVE_FILE);
+  } catch (e) { console.error('save failed:', e.message); }
+}
+function load() {
+  let data; try { data = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8')); } catch { return; }
+  for (const s of data.sessions || []) sessions.set(s.token, { ...s, ws: null, lastSeen: Date.now() });
+  for (const l of data.lobbies || []) {
+    if (l.game) l.game.rng = Math.random;
+    lobbies.set(l.id, l);
+    if (l.status === 'playing') { l.deadline = Date.now() + l.settings.turnSeconds * 1000; startTimer(l); }
+  }
+  console.log(`Restored ${lobbies.size} lobbies and ${sessions.size} sessions from ${SAVE_FILE}`);
+}
+load();
+setInterval(saveNow, 30 * 1000);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { saveNow(); process.exit(0); });
 
 server.listen(PORT, () => console.log(`Ledger & Crown running at http://localhost:${PORT}`));
 module.exports = server;

@@ -44,6 +44,39 @@ const TITLES = [
   { name: 'Count Palatine', cost: 60000, prestige: 1000 },
 ];
 
+const OFFICES = {
+  customs: { name: 'Master of Customs', minTitle: 1, desc: '+60 fl a month and half of every caravan fee rival houses pay' },
+  mint:    { name: 'Master of the Mint', minTitle: 1, desc: '+90 fl and +2 prestige a month' },
+  watch:   { name: 'Captain of the Watch', minTitle: 1, desc: 'Your agents are caught half as often; arson against you rarely succeeds' },
+};
+const CHURCH_RANKS = [
+  { name: 'Parishioner' },
+  { name: 'Churchwarden', donated: 1500, fee: 300, prestige: 20, monthly: 1, title: 0 },
+  { name: 'Lay Canon', donated: 6000, fee: 1500, prestige: 50, monthly: 2, title: 2 },
+  { name: 'Patron of the Diocese', donated: 20000, fee: 5000, prestige: 120, monthly: 4, title: 3 },
+];
+const AMBITIONS = {
+  worth:    { text: 'Reach a net worth of 15,000 florins', check: (g, p) => netWorth(g, p) >= 15000 },
+  weaver:   { text: 'Own three weaveries', check: (g, p) => p.buildings.filter(b => b.type === 'weavery').length >= 3 },
+  mayor:    { text: 'Be elected Mayor of Augsburg', check: (g, p) => g.mayorId === p.id },
+  children: { text: 'Raise four children', check: (g, p) => p.character.children.length >= 4 },
+  trader:   { text: 'Trade in all four foreign cities', check: (g, p) => Object.keys(p.stats.visited).length >= 4 },
+  pious:    { text: 'Become a Lay Canon of the Church', check: (g, p) => p.churchRank >= 2 },
+  office:   { text: 'Hold one of the city offices', check: (g, p) => Object.values(g.offices).some(o => o && o.holder === p.id) },
+  duelist:  { text: 'Win two duels', check: (g, p) => p.stats.duelsWon >= 2 },
+  magnate:  { text: 'Own ten estates', check: (g, p) => p.buildings.length >= 10 },
+  chapel:   { text: 'Endow a family chapel', check: (g, p) => p.chapel },
+  master:   { text: 'Expand an estate to the highest level', check: (g, p) => p.buildings.some(b => b.level >= MAX_LEVEL) },
+  patrician:{ text: 'Rise to the rank of Patrician', check: (g, p) => p.title >= 3 },
+};
+const SUITORS = [
+  { kind: 'humble',   desc: 'of a baker\'s family', cost: 100,  dowry: 150, prestige: 2,  minTitle: 0 },
+  { kind: 'merchant', desc: 'of a respected merchant house', cost: 300, dowry: 500, prestige: 10, minTitle: 0 },
+  { kind: 'noble',    desc: 'of an old noble family', cost: 1500, dowry: 0, prestige: 45, minTitle: 2 },
+];
+const WEAPONS = { sword: { name: 'swords', death: 0.06 }, pistol: { name: 'pistols', death: 0.15 } };
+const STANCES = ['aggressive', 'balanced', 'defensive'];
+
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
 const FIRST_NAMES = ['Jakob', 'Ulrich', 'Anna', 'Barbara', 'Georg', 'Sibylla', 'Anton',
@@ -88,25 +121,32 @@ function quoteSell(game, cityId, good, qty) {
   return { qty, total: Math.floor(total) };
 }
 
-function newCharacter(rng, age) {
+function newCharacter(rng, age, female) {
+  const male = ['Jakob', 'Ulrich', 'Georg', 'Anton', 'Hans', 'Markus', 'Raymund', 'Konrad'];
+  const fem = ['Anna', 'Barbara', 'Sibylla', 'Regina', 'Veronika', 'Ursula', 'Felicitas', 'Magdalena'];
+  const pool = female === undefined ? FIRST_NAMES : female ? fem : male;
   return {
-    name: FIRST_NAMES[Math.floor(rng() * FIRST_NAMES.length)],
+    name: pool[Math.floor(rng() * pool.length)],
     age: age ?? 22, married: false, spouseAge: 0, children: [],
   };
 }
 
-function createPlayer(id, name, isBot, startGold, rng) {
+function workerCap(b) { return 4 * b.level; }
+function createPlayer(id, name, isBot, startGold, rng, portrait = 0) {
   const warehouse = {};
   for (const g of GOOD_IDS) warehouse[g] = 0;
   return {
     id, name, isBot: !!isBot, gold: startGold, prestige: 0, title: 0,
     warehouse, capacity: 300, warehouseLevel: 1,
     buildings: [], caravans: [], debt: 0, emperorLoan: null,
-    character: newCharacter(rng), dynasty: 1,
+    character: newCharacter(rng, 22, portrait % 2 === 1), dynasty: 1,
     chapel: false, watchmen: false, mayor: false,
     eliminated: false, eliminatedReason: null,
     ready: false, trial: null, lastDrinksTurn: -1, lastDonationTurn: -1, lastFestivalTurn: -99, lastIntrigueTurn: -1,
     worthHistory: [], nextId: 1,
+    portrait, wageLevel: 1, sin: 0, totalDonated: 0, churchRank: 0, electionBribes: 0,
+    spy: null, brigands: 0, letters: [], duel: null, ambitions: [], lineage: [],
+    stats: { produced: {}, sold: 0, bought: 0, caravans: 0, visited: {}, crimes: 0, duelsWon: 0, duelsLost: 0, maxWorth: 0, lettersAnswered: 0 },
   };
 }
 
@@ -116,11 +156,18 @@ function createGame(opts = {}, rng = Math.random) {
     id: opts.id || 'g', turn: 0, startYear, years: opts.years || 20,
     month: 0, year: startYear, players: [], markets: {}, log: [],
     taxRate: 0.05, mayorId: null, events: [], status: 'playing', winnerId: null,
+    difficulty: opts.difficulty || 'normal', ambitionsOn: opts.ambitions !== false,
+    offices: { customs: null, mint: null, watch: null },
     rng,
   };
   for (const c of Object.keys(CITIES)) game.markets[c] = makeMarket(c, rng);
   for (const p of opts.players || []) {
-    game.players.push(createPlayer(p.id, p.name, p.isBot, opts.startGold || 2000, rng));
+    const gold = Math.round((opts.startGold || 2000) * (p.isBot && game.difficulty === 'hard' ? 1.25 : p.isBot && game.difficulty === 'easy' ? 0.8 : 1));
+    game.players.push(createPlayer(p.id, p.name, p.isBot, gold, rng, p.portrait || 0));
+  }
+  if (game.ambitionsOn) for (const pl of game.players) {
+    const pool = Object.keys(AMBITIONS);
+    for (let i = 0; i < 3; i++) pl.ambitions.push({ id: pool.splice(Math.floor(rng() * pool.length), 1)[0], done: false });
   }
   recordHistory(game);
   chronicle(game, `The year of our Lord ${startYear}. ${game.players.length} merchant houses open their ledgers in Augsburg.`);
@@ -178,14 +225,14 @@ const ACTIONS = {
     const q = quoteBuy(game, HOME, good, qty);
     need(q.qty > 0, 'The market has none to sell.');
     need(p.gold >= q.total, `You need ${q.total} florins.`);
-    p.gold -= q.total; p.warehouse[good] += q.qty; game.markets[HOME][good].stock -= q.qty;
+    p.gold -= q.total; p.warehouse[good] += q.qty; game.markets[HOME][good].stock -= q.qty; p.stats.bought += q.total;
     return `Bought ${q.qty} ${GOODS[good].name} for ${q.total} fl.`;
   },
   sell(game, p, { good, qty }) {
     need(GOODS[good], 'Unknown good.');
     qty = Math.min(int(qty), p.warehouse[good]); need(qty > 0, 'Nothing to sell.');
     const q = quoteSell(game, HOME, good, qty);
-    p.gold += q.total; p.warehouse[good] -= qty; game.markets[HOME][good].stock += qty;
+    p.gold += q.total; p.warehouse[good] -= qty; game.markets[HOME][good].stock += qty; p.stats.sold += q.total;
     return `Sold ${qty} ${GOODS[good].name} for ${q.total} fl.`;
   },
   build(game, p, { type }) {
@@ -193,7 +240,7 @@ const ACTIONS = {
     need(p.buildings.length < MAX_BUILDINGS, 'No land left to build on.');
     need(p.gold >= def.cost, `You need ${def.cost} florins.`);
     p.gold -= def.cost;
-    p.buildings.push({ id: p.nextId++, type, level: 1, damaged: 0 });
+    p.buildings.push({ id: p.nextId++, type, level: 1, damaged: 0, workers: 4 });
     return `Built a ${def.name}.`;
   },
   upgrade(game, p, { buildingId }) {
@@ -201,7 +248,8 @@ const ACTIONS = {
     need(b.level < MAX_LEVEL, 'Already at the highest level.');
     const cost = upgradeCost(b);
     need(p.gold >= cost, `You need ${cost} florins.`);
-    p.gold -= cost; b.level++;
+    const full = (b.workers ?? workerCap(b)) >= workerCap(b);
+    p.gold -= cost; b.level++; if (full) b.workers = workerCap(b);
     return `Expanded ${BUILDINGS[b.type].name} to level ${b.level}.`;
   },
   demolish(game, p, { buildingId }) {
@@ -229,7 +277,9 @@ const ACTIONS = {
     for (const g of GOOD_IDS) { const q = int(buy[g]); if (q > 0) order[g] = q; }
     need(total > 0 || Object.keys(order).length, 'A caravan needs cargo or a purchase order.');
     need(total <= 200, 'A caravan carries at most 200 units.');
-    p.gold -= cost;
+    p.gold -= cost; p.stats.caravans++;
+    const cust = game.offices.customs && getPlayer(game, game.offices.customs.holder);
+    if (cust && cust !== p && !cust.eliminated) cust.gold += round(cost / 2);
     for (const g in load) p.warehouse[g] -= load[g];
     p.caravans.push({ id: p.nextId++, dest, cargo: load, order, guards, phase: 'out', turnsLeft: CITIES[dest].dist });
     return `A caravan with ${total} units sets out for ${CITIES[dest].name}.`;
@@ -239,7 +289,7 @@ const ACTIONS = {
     need(p.lastDonationTurn !== game.turn, 'You already gave alms this month.');
     need(p.gold >= amount, 'Not enough gold.');
     const gain = round(10 * Math.sqrt(amount / 100));
-    p.gold -= amount; p.prestige += gain; p.lastDonationTurn = game.turn;
+    p.gold -= amount; p.prestige += gain; p.lastDonationTurn = game.turn; p.totalDonated += amount;
     return `You donated ${amount} fl. to the Church (+${gain} prestige).`;
   },
   festival(game, p) {
@@ -287,13 +337,16 @@ const ACTIONS = {
     p.debt -= amount; p.gold -= amount;
     return `Repaid ${amount} fl.`;
   },
-  marry(game, p) {
+  marry(game, p, { suitor } = {}) {
     const c = p.character; need(!c.married, 'You are already married.');
-    need(p.gold >= 300, 'The wedding costs 300 florins.');
-    p.gold -= 300; c.married = true; c.spouseAge = 18 + Math.floor(game.rng() * 10);
-    p.prestige += 5;
-    chronicle(game, `Wedding bells! ${c.name} of house ${p.name} is married.`);
-    return 'You are married (+5 prestige).';
+    const list = suitorsFor(game, p);
+    const s = list[suitor === undefined ? 1 : int(suitor)]; need(s, 'No such suitor.');
+    need(p.title >= s.minTitle, `A match ${s.desc} needs the rank of ${TITLES[s.minTitle].name}.`);
+    need(p.gold >= s.cost, `The wedding costs ${s.cost} florins.`);
+    p.gold += s.dowry - s.cost; c.married = true; c.spouseAge = s.age; c.spouseName = s.name;
+    p.prestige += s.prestige;
+    chronicle(game, `Wedding bells! ${c.name} of house ${p.name} marries ${s.name} ${s.desc}.`);
+    return `You married ${s.name} (+${s.prestige} prestige${s.dowry ? `, dowry ${s.dowry} fl` : ''}).`;
   },
   toggleWatchmen(game, p) {
     p.watchmen = !p.watchmen;
@@ -306,8 +359,9 @@ const ACTIONS = {
     need(p.gold >= 400, 'Hiring arsonists costs 400 florins.');
     p.gold -= 400; p.lastIntrigueTurn = game.turn;
     const rng = game.rng;
-    const success = rng() < (t.watchmen ? 0.25 : 0.55);
-    const caught = rng() < 0.3;
+    const success = rng() < (t.watchmen ? 0.25 : 0.55) * (holds(game, t, 'watch') ? 0.4 : 1);
+    const caught = rng() < 0.3 * catchMult(game, p);
+    crime(game, p, t, 'arson', 3);
     let msg;
     if (success) {
       b.damaged = 3;
@@ -325,13 +379,14 @@ const ACTIONS = {
     need(p.lastIntrigueTurn !== game.turn, 'One intrigue per month is all you can arrange.');
     need(p.gold >= 250, 'Slander costs 250 florins in bribes.');
     p.gold -= 250; p.lastIntrigueTurn = game.turn;
+    crime(game, p, t, 'slander', 1);
     let msg;
     if (game.rng() < 0.6) {
       t.prestige = Math.max(0, t.prestige - 25);
       chronicle(game, `Ugly rumours about ${t.name} spread through the taverns.`);
       msg = 'The rumours took hold.';
     } else msg = 'Nobody believed the rumours.';
-    if (game.rng() < 0.25) {
+    if (game.rng() < 0.25 * catchMult(game, p)) {
       accuse(game, p, t, 'slander', 300, 30);
       msg += ' You were exposed! You are summoned to court.';
     }
@@ -340,11 +395,12 @@ const ACTIONS = {
   ambush(game, p, { targetId }) {
     const t = getPlayer(game, targetId); need(t && t !== p && !t.eliminated, 'Invalid rival.');
     need(p.lastIntrigueTurn !== game.turn, 'One intrigue per month is all you can arrange.');
+    need(p.brigands >= 2, 'You need a band of at least 2 brigands. Recruit them in the Back Alley.');
     const cv = t.caravans.find(c => Object.keys(c.cargo).length); need(cv, `${t.name} has no laden caravan on the road.`);
-    need(p.gold >= 500, 'Highwaymen want 500 florins up front.');
-    p.gold -= 500; p.lastIntrigueTurn = game.turn;
+    p.lastIntrigueTurn = game.turn;
+    crime(game, p, t, 'highway robbery', 3);
     let msg;
-    const chance = clamp(0.6 - cv.guards * 0.08, 0.15, 0.6);
+    const chance = clamp(0.25 + p.brigands * 0.06 - cv.guards * 0.08, 0.1, 0.85);
     if (game.rng() < chance) {
       let loot = 0;
       for (const g in cv.cargo) loot += cv.cargo[g] * GOODS[g].base;
@@ -352,14 +408,149 @@ const ACTIONS = {
       chronicle(game, `Highwaymen fall upon a caravan of ${t.name} on the road to ${CITIES[cv.dest].name}!`);
       chronicle(game, `Your caravan bound for ${CITIES[cv.dest].name} was ambushed and stripped of its cargo.`, t.id);
       msg = `The ambush succeeded. Your share of the loot is ${loot} fl.`;
-    } else msg = `${t.name}'s guards drove the highwaymen off.`;
-    if (game.rng() < 0.3) {
+    } else {
+      msg = `${t.name}'s guards drove your band off.`;
+      if (game.rng() < 0.3) { p.brigands--; msg += ' One brigand was killed.'; }
+    }
+    if (game.rng() < 0.3 * catchMult(game, p)) {
       accuse(game, p, t, 'highway robbery', 900, 60);
       msg += ' One of them talked! You are summoned to court.';
     }
     return msg;
   },
-  // ---- Tavern ----
+  raid(game, p, { targetId }) {
+    const t = getPlayer(game, targetId); need(t && t !== p && !t.eliminated, 'Invalid rival.');
+    need(p.lastIntrigueTurn !== game.turn, 'One intrigue per month is all you can arrange.');
+    need(p.brigands >= 3, 'Raiding a warehouse takes a band of at least 3 brigands.');
+    p.lastIntrigueTurn = game.turn;
+    crime(game, p, t, 'burglary', 3);
+    let msg;
+    const chance = clamp(0.3 + p.brigands * 0.05 - (t.watchmen ? 0.25 : 0) - (holds(game, t, 'watch') ? 0.2 : 0), 0.05, 0.8);
+    if (game.rng() < chance) {
+      let cap = p.brigands * 8; const took = {};
+      for (const g of [...GOOD_IDS].sort((a, b) => GOODS[b].base - GOODS[a].base)) {
+        const q = Math.min(cap, t.warehouse[g]); if (q <= 0) continue;
+        t.warehouse[g] -= q; cap -= q; took[g] = q;
+        const room = Math.max(0, p.capacity - inventoryCount(p)); p.warehouse[g] += Math.min(q, room);
+        if (cap <= 0) break;
+      }
+      const list = Object.entries(took).map(([g, q]) => `${q} ${GOODS[g].name}`).join(', ');
+      chronicle(game, `Thieves break into the warehouse of ${t.name}!`);
+      chronicle(game, `Thieves stole ${list || 'nothing of value'} from your warehouse.`, t.id);
+      msg = list ? `Your band carried off ${list}.` : 'The warehouse was empty.';
+    } else msg = `${t.name}'s warehouse was too well guarded.`;
+    if (game.rng() < 0.25 * catchMult(game, p)) { accuse(game, p, t, 'burglary', 700, 50); msg += ' A thief was caught and named you! You are summoned to court.'; }
+    return msg;
+  },
+  hireBrigands(game, p, { count }) {
+    count = clamp(int(count), 1, 10 - p.brigands); need(count > 0, 'Your band is already 10 strong.');
+    const cost = count * 60; need(p.gold >= cost, `Recruiting costs ${cost} florins.`);
+    p.gold -= cost; p.brigands += count; p.sin += 1;
+    return `${count} cutthroat(s) join your band. Upkeep is 25 fl each a month.`;
+  },
+  dismissBrigands(game, p) { need(p.brigands > 0, 'You have no band.'); p.brigands = 0; return 'You paid off your band and sent them away.'; },
+  hireSpy(game, p, { targetId }) {
+    const t = getPlayer(game, targetId); need(t && t !== p && !t.eliminated, 'Invalid rival.');
+    need(!p.spy, 'You already employ a spy.');
+    need(p.gold >= 300, 'A good spy costs 300 florins.');
+    p.gold -= 300; p.sin += 1;
+    p.spy = { targetId: t.id, monthsLeft: 6, evidence: [] };
+    return `A clerk in ${t.name}'s counting house now reports to you, for 6 months.`;
+  },
+  recallSpy(game, p) { need(p.spy, 'You have no spy.'); p.spy = null; return 'Your spy slips away.'; },
+  pressCharges(game, p, { index }) {
+    need(p.spy, 'Only a spy in place can testify.');
+    const ev = p.spy.evidence[int(index)]; need(ev && !ev.used, 'No such evidence.');
+    const t = getPlayer(game, p.spy.targetId); need(t && !t.eliminated, 'The accused is gone.');
+    const victim = getPlayer(game, ev.victimId) || p;
+    need(p.gold >= 100, 'Filing charges costs 100 florins.');
+    p.gold -= 100; ev.used = true;
+    const fines = { arson: [600, 40], slander: [300, 30], 'highway robbery': [900, 60], burglary: [700, 50], bribery: [500, 40], espionage: [300, 20] };
+    const [fine, pr] = fines[ev.crime] || [400, 30];
+    accuse(game, t, victim, ev.crime, fine, pr);
+    p.spy = null; // the spy's cover is blown by testifying
+    return `Your spy testifies. ${t.name} must answer charges of ${ev.crime}.`;
+  },
+  setWorkers(game, p, { buildingId, workers }) {
+    const b = p.buildings.find(x => x.id === int(buildingId)); need(b, 'No such building.');
+    b.workers = clamp(int(workers), 0, workerCap(b));
+    return `${BUILDINGS[b.type].name}: ${b.workers} of ${workerCap(b)} workers.`;
+  },
+  setWageLevel(game, p, { level }) {
+    level = Number(level); need([0.8, 1, 1.25].includes(level), 'Choose low, fair or generous wages.');
+    p.wageLevel = level;
+    return { 0.8: 'Wages cut. Your workers grumble.', 1: 'You pay fair wages.', 1.25: 'Generous wages! Your workers toil with a will.' }[level];
+  },
+  answerLetter(game, p, { letterId, option }) {
+    const i = p.letters.findIndex(l => l.id === int(letterId)); need(i >= 0, 'That letter is gone.');
+    const L = p.letters[i]; const o = L.options[int(option)]; need(o, 'No such choice.');
+    const r = LETTERS[L.kind].apply(game, p, int(option), L);
+    p.letters.splice(i, 1); p.stats.lettersAnswered++;
+    return r;
+  },
+  bidOffice(game, p, { office, amount }) {
+    need(OFFICES[office], 'No such office.'); need(game.month === 11, 'Offices are auctioned in December.');
+    need(p.title >= OFFICES[office].minTitle, `Bidders must be at least ${TITLES[OFFICES[office].minTitle].name}.`);
+    amount = int(amount); need(amount >= 200, 'The minimum bid is 200 florins.');
+    need(amount <= p.gold + creditLimit(game, p) - p.debt, 'You could never pay that.');
+    p.bids = p.bids || {}; p.bids[office] = amount;
+    return `Your sealed bid of ${amount} fl for ${OFFICES[office].name} is lodged.`;
+  },
+  bribeCouncil(game, p, { amount }) {
+    amount = int(amount); need(amount >= 100, 'Councilors are not bought for less than 100 florins.');
+    need(p.title >= 2, 'Only Councilors and above stand for Mayor.');
+    need(p.gold >= amount, 'Not enough gold.');
+    p.gold -= amount; p.electionBribes += amount; p.sin += 1;
+    let msg = `Purses change hands. Your support at January's election grows by ${round(amount / 5)} votes' worth.`;
+    if (game.rng() < 0.2 * catchMult(game, p)) {
+      const rival = game.players.find(x => x !== p && !x.eliminated && x.title >= 2) || p;
+      accuse(game, p, rival, 'bribery', 500, 40); msg += ' But a councilor talked! You are summoned to court.';
+    }
+    return msg;
+  },
+  confess(game, p) {
+    need(p.sin > 0, 'Your conscience is clear.');
+    const cost = 30 * p.sin; need(p.gold >= cost, `The penance costs ${cost} florins.`);
+    p.gold -= cost; p.sin = 0; p.prestige += 2;
+    return 'You confess your sins and do penance. Your soul is clean (+2 prestige).';
+  },
+  churchRank(game, p) {
+    const next = CHURCH_RANKS[p.churchRank + 1]; need(next, 'You hold the highest lay rank.');
+    need(p.totalDonated >= next.donated, `The chapter expects ${next.donated} fl in lifetime alms (you have given ${p.totalDonated}).`);
+    need(p.title >= next.title, `This rank requires the title of ${TITLES[next.title].name}.`);
+    need(p.sin < 5, 'The bishop has heard of your sins. Confess first.');
+    need(p.gold >= next.fee, `The fee is ${next.fee} florins.`);
+    p.gold -= next.fee; p.churchRank++; p.prestige += next.prestige;
+    chronicle(game, `${p.name} is installed as ${next.name}.`);
+    return `You are now ${next.name} (+${next.prestige} prestige, +${next.monthly}/month).`;
+  },
+  arrangeMatch(game, p, { child }) {
+    const k = p.character.children[int(child)]; need(k, 'No such child.');
+    need(k.age >= 16, `${k.name} is too young to marry.`); need(!k.married, `${k.name} is already married.`);
+    const cost = 400 + p.title * 400; need(p.gold >= cost, `The dowry and feast cost ${cost} florins.`);
+    p.gold -= cost; k.married = true; const gain = 15 + p.title * 10; p.prestige += gain;
+    chronicle(game, `${k.name} of house ${p.name} is wed in a splendid church ceremony.`);
+    return `${k.name} is married into a good family (+${gain} prestige).`;
+  },
+  challenge(game, p, { targetId, weapon, stance }) {
+    const t = getPlayer(game, targetId); need(t && t !== p && !t.eliminated, 'Invalid rival.');
+    need(WEAPONS[weapon], 'Choose swords or pistols.'); need(STANCES.includes(stance), 'Choose a stance.');
+    need(!t.duel, `${t.name} already has a challenge to answer.`);
+    need(p.lastDuelTurn !== game.turn, 'One challenge a month.');
+    need(!game.players.some(x => x.duel && x.duel.from === p.id), 'You already have a challenge pending.');
+    p.lastDuelTurn = game.turn; p.sin += 1;
+    t.duel = { from: p.id, weapon, stance, turn: game.turn };
+    chronicle(game, `${p.character.name} of house ${p.name} challenges ${t.character.name} of house ${t.name} to a duel with ${WEAPONS[weapon].name}!`);
+    return 'Your glove strikes their cheek. They must answer by the end of the month.';
+  },
+  answerDuel(game, p, { accept, stance }) {
+    const d = p.duel; need(d, 'No one has challenged you.');
+    const ch = getPlayer(game, d.from); p.duel = null;
+    if (!ch || ch.eliminated) return 'Your challenger is gone.';
+    if (!accept) return refuseDuel(game, p, ch);
+    need(STANCES.includes(stance), 'Choose a stance.');
+    return fightDuel(game, ch, d.stance, p, stance, d.weapon);
+  },
   drinks(game, p) {
     need(p.lastDrinksTurn !== game.turn, 'The tavern has had enough of your generosity this month.');
     need(p.gold >= 80, 'A round for the house costs 80 florins.');
@@ -413,6 +604,144 @@ const ACTIONS = {
     return 'Tax rate set.';
   },
 };
+
+function holds(game, p, office) { const o = game.offices[office]; return !!o && o.holder === p.id; }
+function catchMult(game, p) { return holds(game, p, 'watch') ? 0.5 : 1; }
+function crime(game, p, victim, name, sin) {
+  p.sin += sin; p.stats.crimes++;
+  for (const s of game.players) {
+    if (s !== p && s.spy && s.spy.targetId === p.id && s.spy.evidence.length < 6) {
+      s.spy.evidence.push({ crime: name, victimId: victim.id, turn: game.turn, used: false });
+      chronicle(game, `Your spy reports: ${p.name} arranged ${name} against ${victim.id === s.id ? 'you' : victim.name}. You can press charges.`, s.id);
+    }
+  }
+}
+function suitorsFor(game, p) {
+  let h = 0; for (const ch of `${p.id}:${game.turn}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const female = ['Anna', 'Barbara', 'Sibylla', 'Regina', 'Veronika', 'Ursula', 'Felicitas', 'Magdalena'].includes(p.character.name);
+  const names = female ? ['Jakob', 'Ulrich', 'Georg', 'Anton', 'Hans', 'Markus', 'Raymund', 'Konrad'] : ['Anna', 'Barbara', 'Sibylla', 'Regina', 'Veronika', 'Ursula', 'Felicitas', 'Magdalena'];
+  return SUITORS.map((s, i) => ({ ...s, name: names[(h + i * 3) % names.length], age: 17 + ((h >> (i * 3)) % 12) }));
+}
+function refuseDuel(game, p, ch) {
+  p.prestige = Math.max(0, p.prestige - 25); ch.prestige += 10;
+  chronicle(game, `${p.character.name} of house ${p.name} refuses the duel. The town calls it cowardice.`);
+  return 'You refused. Your honour suffers (−25 prestige).';
+}
+function fightDuel(game, a, sa, b, sb, weapon) {
+  const beats = { aggressive: 'balanced', balanced: 'defensive', defensive: 'aggressive' };
+  let pa = 0.5;
+  if (beats[sa] === sb) pa += 0.22; else if (beats[sb] === sa) pa -= 0.22;
+  pa -= (Math.max(0, a.character.age - 30) - Math.max(0, b.character.age - 30)) * 0.01;
+  if (weapon === 'pistol') pa = 0.5 + (pa - 0.5) * 0.5; // pistols are a lottery
+  pa = clamp(pa, 0.1, 0.9);
+  const [w, l] = game.rng() < pa ? [a, b] : [b, a];
+  w.prestige += 40; l.prestige = Math.max(0, l.prestige - 20); w.stats.duelsWon++; l.stats.duelsLost++;
+  chronicle(game, `⚔ Duel with ${WEAPONS[weapon].name}: ${a.character.name} (${sa}) against ${b.character.name} (${sb}). ${w.character.name} of house ${w.name} is victorious!`);
+  if (game.rng() < WEAPONS[weapon].death) headDies(game, l, 'of wounds from a duel');
+  else chronicle(game, `${l.character.name} of house ${l.name} is wounded but will live.`);
+  return w === b ? 'You won the duel! (+40 prestige)' : 'You lost the duel (−20 prestige).';
+}
+function headDies(game, p, cause) {
+  const c = p.character;
+  p.lineage.push({ name: c.name, died: c.age, year: game.year, cause, gen: p.dynasty });
+  chronicle(game, `${c.name} of house ${p.name} has died ${cause}, aged ${c.age}.`);
+  const heir = [...c.children].sort((x, y) => y.age - x.age)[0];
+  if (!heir) {
+    p.eliminated = true; p.eliminatedReason = 'died without an heir';
+    chronicle(game, `With no heir, house ${p.name} passes into history.`);
+    return;
+  }
+  p.character = { name: heir.name, age: heir.age, married: !!heir.married, spouseAge: heir.married ? heir.age + 1 : 0, spouseName: heir.married ? 'their spouse' : '', children: [] };
+  p.dynasty++; p.prestige = round(p.prestige * 0.9); p.duel = null;
+  chronicle(game, `${heir.name} (age ${heir.age}) becomes head of house ${p.name}.`);
+}
+
+// Letters: offers and requests that arrive by courier and must be answered within the month.
+const LETTERS = {
+  guild: { from: 'The Weavers\' Guild', make: () => ({ text: 'Our guild hall\'s roof has fallen in. Will you give 300 fl toward its repair?', options: ['Pay 300 fl', 'Decline'] }),
+    apply: (g, p, o) => { if (o === 0) { if (p.gold < 300) return 'You cannot afford it.'; p.gold -= 300; p.prestige += 12; return 'The guild will remember your kindness (+12 prestige).'; } p.prestige = Math.max(0, p.prestige - 3); return 'The guild grumbles about you (−3 prestige).'; } },
+  knight: { from: 'Sir Ruprecht von Haldenberg', make: () => ({ text: 'Debts force me to sell my vineyard. It is yours for 600 fl, far below its worth.', options: ['Buy for 600 fl', 'Decline'] }),
+    apply: (g, p, o) => { if (o !== 0) return 'You decline the knight\'s offer.'; if (p.gold < 600) return 'You cannot afford it.'; if (p.buildings.length >= MAX_BUILDINGS) return 'You have no land left.'; p.gold -= 600; p.buildings.push({ id: p.nextId++, type: 'vineyard', level: 1, damaged: 0, workers: 4 }); return 'The vineyard is yours.'; } },
+  spices: { from: 'A Portuguese factor', make: (g) => { const pr = Math.round(sellPrice(HOME, 'spices', g.markets[HOME].spices.stock) * 0.6); return { text: `I have 20 bags of pepper landed at Lisbon. ${pr} fl a bag, delivered to your door.`, options: [`Buy 20 for ${pr * 20} fl`, 'Decline'], price: pr }; },
+    apply: (g, p, o, L) => { if (o !== 0) return 'You let the pepper go.'; const c = L.price * 20; if (p.gold < c) return 'You cannot afford it.'; if (inventoryCount(p) + 20 > p.capacity) return 'Your warehouse is full.'; p.gold -= c; p.warehouse.spices += 20; return 'Twenty bags of pepper arrive.'; } },
+  clerk: { from: 'Your chief clerk', make: () => ({ text: 'Forgive me, my lord. I took 150 fl from the strongbox to pay a gambling debt.', options: ['Dismiss him and seize his savings', 'Forgive him'] }),
+    apply: (g, p, o) => { if (o === 0) { p.gold += 150; return 'He is dismissed. You recover the money.'; } p.prestige += 4; return 'Your mercy is talked about in town (+4 prestige).'; } },
+  widow: { from: 'A widow of St. Moritz parish', make: () => ({ text: 'My husband died in your service. Have pity on his orphans: 60 fl would see us through the winter.', options: ['Give 60 fl', 'Refuse'] }),
+    apply: (g, p, o) => { if (o === 0) { if (p.gold < 60) return 'You have nothing to give.'; p.gold -= 60; p.prestige += 6; p.sin = Math.max(0, p.sin - 1); return 'The widow blesses your house (+6 prestige).'; } p.prestige = Math.max(0, p.prestige - 2); return 'She curses you in the market square.'; } },
+  loan: { from: 'The Abbot of St. Ulrich', make: () => ({ text: 'The abbey needs 1000 fl for a new bell. We will repay 1200 fl in a year, God willing.', options: ['Lend 1000 fl', 'Decline'] }),
+    apply: (g, p, o) => { if (o !== 0) return 'The abbot sighs.'; if (p.gold < 1000) return 'You cannot spare it.'; p.gold -= 1000; p.totalDonated += 300; p.abbeyLoan = { due: g.turn + 12, amount: 1200 }; return 'The abbey will repay you in a year (and counts 300 fl toward your alms).'; } },
+};
+function deliverLetters(game) {
+  for (const p of game.players) {
+    if (p.eliminated) continue;
+    for (const L of p.letters) chronicle(game, `You left the letter from ${L.from} unanswered.`, p.id);
+    p.letters = [];
+    if (p.isBot || game.rng() > 0.35) continue;
+    const kinds = Object.keys(LETTERS).filter(k => k !== 'loan' || !p.abbeyLoan);
+    const kind = kinds[Math.floor(game.rng() * kinds.length)];
+    const body = LETTERS[kind].make(game, p);
+    p.letters.push({ id: p.nextId++, kind, from: LETTERS[kind].from, ...body });
+    chronicle(game, `A courier brings a letter from ${LETTERS[kind].from}. See your Counting House.`, p.id);
+  }
+}
+function monthlyIntrigue(game, p) {
+  if (p.abbeyLoan && game.turn >= p.abbeyLoan.due) { p.gold += p.abbeyLoan.amount; chronicle(game, `The abbey repays ${p.abbeyLoan.amount} fl.`, p.id); p.abbeyLoan = null; }
+  if (p.brigands > 0) {
+    p.gold -= p.brigands * 25;
+    if (game.rng() < 0.04 * catchMult(game, p)) {
+      chronicle(game, `The watch has broken up a band of brigands. They named their paymaster: ${p.name}!`);
+      p.brigands = 0; accuse(game, p, p, 'harbouring brigands', 600, 40);
+    }
+  }
+  if (p.spy) {
+    const t = getPlayer(game, p.spy.targetId);
+    if (!t || t.eliminated) { p.spy = null; }
+    else {
+      const inv = GOOD_IDS.filter(g => t.warehouse[g] > 0).map(g => `${t.warehouse[g]} ${GOODS[g].name}`).join(', ') || 'nothing';
+      chronicle(game, `Spy's report on ${t.name}: ${t.gold} fl cash, ${t.debt} fl debt; warehouse holds ${inv}; ${t.brigands ? `keeps ${t.brigands} brigands; ` : ''}${t.spy ? `spies on ${getPlayer(game, t.spy.targetId)?.name}; ` : ''}${t.caravans.length} caravan(s) on the road.`, p.id);
+      if (--p.spy.monthsLeft <= 0) { chronicle(game, 'Your spy\'s contract has ended.', p.id); p.spy = null; }
+      else if (game.rng() < 0.08) {
+        chronicle(game, `${t.name} unmasks a spy in their counting house, paid by ${p.name}!`);
+        p.spy = null; accuse(game, p, t, 'espionage', 300, 20);
+      }
+    }
+  }
+  if (p.sin >= 8 && game.rng() < 0.05) {
+    p.prestige = Math.max(0, p.prestige - 40);
+    chronicle(game, `From the pulpit, the preacher denounces the sins of house ${p.name}!`);
+  }
+  const cr = CHURCH_RANKS[p.churchRank]; if (cr.monthly) p.prestige += cr.monthly;
+  if (holds(game, p, 'customs')) p.gold += 60;
+  if (holds(game, p, 'mint')) { p.gold += 90; p.prestige += 2; }
+  if (p.duel) {
+    const ch = getPlayer(game, p.duel.from); p.duel = null;
+    if (ch && !ch.eliminated) { chronicle(game, 'You did not answer the challenge in time.', p.id); refuseDuel(game, p, ch); }
+  }
+  p.stats.maxWorth = Math.max(p.stats.maxWorth, netWorth(game, p));
+}
+function auctionOffices(game) {
+  if (game.month !== 11) return; // December: sealed bids are opened
+  for (const key of Object.keys(OFFICES)) {
+    const bids = game.players.filter(p => !p.eliminated && p.bids && p.bids[key] > 0)
+      .map(p => ({ p, amount: p.bids[key] })).sort((a, b) => b.amount - a.amount || game.rng() - 0.5);
+    const win = bids.find(b => b.p.gold + creditLimit(game, b.p) - b.p.debt >= b.amount);
+    if (win) {
+      win.p.gold -= win.amount;
+      game.offices[key] = { holder: win.p.id, since: game.year + 1, paid: win.amount };
+      chronicle(game, `🔨 Auction: ${win.p.name} buys the office of ${OFFICES[key].name} for ${win.amount} fl.`);
+    } else if (game.offices[key]) {
+      chronicle(game, `No one bid for ${OFFICES[key].name}. The office falls vacant.`); game.offices[key] = null;
+    }
+  }
+  for (const p of game.players) p.bids = {};
+}
+function checkAmbitions(game, p) {
+  for (const a of p.ambitions) {
+    if (a.done || !AMBITIONS[a.id].check(game, p)) continue;
+    a.done = true; p.prestige += 80;
+    chronicle(game, `★ House ${p.name} fulfils an ambition: ${AMBITIONS[a.id].text} (+80 prestige).`);
+  }
+}
 
 function accuse(game, p, victim, crime, fine, prestige) {
   if (p.trial) { // already on trial: the new charge is added
@@ -484,9 +813,12 @@ function produce(game, p) {
   let wages = 0; const made = {};
   for (const b of p.buildings) {
     const def = BUILDINGS[b.type];
-    wages += def.wage * b.level * (hasEvent(game, 'plague') ? 1.3 : 1);
+    const staff = (b.workers ?? workerCap(b)) / workerCap(b);
+    wages += def.wage * b.level * staff * p.wageLevel * (hasEvent(game, 'plague') ? 1.3 : 1);
     if (b.damaged > 0) { b.damaged--; continue; }
-    const mult = 1 + 0.6 * (b.level - 1);
+    if (staff <= 0) continue;
+    if (p.wageLevel < 1 && game.rng() < 0.06) { chronicle(game, `The workers of your ${def.name} are on strike over low wages!`, p.id); continue; }
+    const mult = (1 + 0.6 * (b.level - 1)) * staff * ({ 0.8: 0.85, 1: 1, 1.25: 1.12 }[p.wageLevel] || 1);
     let frac = 1;
     for (const g in def.in || {}) frac = Math.min(frac, p.warehouse[g] / (def.in[g] * mult));
     if (frac <= 0) continue;
@@ -495,7 +827,7 @@ function produce(game, p) {
       let q = def.out[g] * mult * frac;
       if (def.harvest) q *= harvest ? 3 : 0.5;
       q = Math.floor(q);
-      p.warehouse[g] += q; made[g] = (made[g] || 0) + q;
+      p.warehouse[g] += q; made[g] = (made[g] || 0) + q; p.stats.produced[g] = (p.stats.produced[g] || 0) + q;
     }
   }
   for (const g of GOOD_IDS) p.warehouse[g] = Math.max(0, p.warehouse[g]);
@@ -534,7 +866,7 @@ function moveCaravans(game, p) {
         const q = quoteSell(game, c.dest, g, c.cargo[g]);
         earned += q.total; game.markets[c.dest][g].stock += c.cargo[g];
       }
-      p.gold += earned;
+      p.gold += earned; p.stats.visited[c.dest] = true;
       const bought = {}; let spent = 0;
       for (const g in c.order) {
         let want = Math.min(c.order[g], 200 - Object.values(bought).reduce((a, b) => a + b, 0));
@@ -577,21 +909,7 @@ function family(game, p) {
   const a = c.age;
   let yearly = a < 45 ? 0.01 : a < 55 ? 0.03 : a < 65 ? 0.08 : 0.06 + (a - 60) * 0.02;
   if (hasEvent(game, 'plague')) yearly *= 4;
-  if (rng() < yearly / 12) {
-    const heir = [...c.children].sort((x, y) => y.age - x.age)[0];
-    chronicle(game, `${c.name} of house ${p.name} has died at the age of ${a}.`);
-    if (!heir) {
-      p.eliminated = true; p.eliminatedReason = 'died without an heir';
-      chronicle(game, `With no heir, house ${p.name} passes into history.`);
-      return;
-    }
-    p.character = { name: heir.name, age: heir.age, married: false, spouseAge: 0,
-      children: [] };
-    // Siblings remain in the household but cannot inherit before the new head's own children.
-    p.dynasty++;
-    p.prestige = round(p.prestige * 0.9);
-    chronicle(game, `${heir.name} (age ${heir.age}) becomes head of house ${p.name}.`);
-  }
+  if (rng() < yearly / 12) headDies(game, p, hasEvent(game, 'plague') ? 'of the plague' : 'peacefully');
 }
 
 function finances(game, p) {
@@ -637,8 +955,10 @@ function collectTaxes(game) {
 
 function elections(game) {
   if (game.month === 0) { // January: elections
+    const votes = p => p.prestige + p.electionBribes / 5;
     const eligible = game.players.filter(p => !p.eliminated && p.title >= 2)
-      .sort((a, b) => b.prestige - a.prestige);
+      .sort((a, b) => votes(b) - votes(a));
+    for (const p of game.players) p.electionBribes = 0;
     const prev = game.mayorId; game.mayorId = eligible[0]?.id || null;
     for (const p of game.players) p.mayor = p.id === game.mayorId;
     if (game.mayorId && game.mayorId !== prev) chronicle(game, `The council elects ${eligible[0].name} Mayor of Augsburg.`);
@@ -672,11 +992,16 @@ function endTurn(game) {
   for (const p of alive) moveCaravans(game, p);
   for (const p of alive) finances(game, p);
   collectTaxes(game);
+  auctionOffices(game);
+  for (const p of game.players.filter(x => !x.eliminated)) monthlyIntrigue(game, p);
   for (const p of game.players.filter(x => !x.eliminated)) family(game, p);
   driftMarkets(game);
   game.turn++; game.month = (game.month + 1) % 12; if (game.month === 0) game.year++;
   rollEvent(game);
   elections(game);
+  deliverLetters(game);
+  for (const p of game.players) if (!p.eliminated) checkAmbitions(game, p);
+  for (const o in game.offices) { const h = game.offices[o] && getPlayer(game, game.offices[o].holder); if (h && h.eliminated) game.offices[o] = null; }
   recordHistory(game);
   for (const p of game.players) { p.ready = false; p.lastDelta = p.gold - p.goldBefore; }
   checkEnd(game);
@@ -709,8 +1034,31 @@ function botAct(game, p) {
   const rng = game.rng;
   const act = (k, a) => applyAction(game, p.id, k, a);
   const has = t => p.buildings.some(b => b.type === t);
-  if (!p.character.married) act('marry');
+  if (!p.character.married) act('marry', { suitor: p.title >= 2 && p.gold > 3000 ? 2 : 1 });
   if (p.trial) act(p.gold > p.trial.fine ? 'trialBribe' : 'trialAccept');
+  if (p.duel) act('answerDuel', { accept: p.character.age < 50 && rng() < 0.7, stance: STANCES[Math.floor(rng() * 3)] });
+  if (game.month === 11 && p.title >= 1 && p.gold > 4000) {
+    const key = Object.keys(OFFICES)[Math.floor(rng() * 3)];
+    act('bidOffice', { office: key, amount: round(p.gold * (0.08 + rng() * 0.08)) });
+  }
+  if (p.sin >= 5 && p.gold > 30 * p.sin + 500) act('confess');
+  const cr = CHURCH_RANKS[p.churchRank + 1];
+  if (cr && p.totalDonated >= cr.donated && p.title >= cr.title && p.gold > cr.fee + 2000) act('churchRank');
+  p.character.children.forEach((k, i) => { if (k.age >= 16 && !k.married && p.gold > 3000) act('arrangeMatch', { child: i }); });
+  // Scheming rivals on harder difficulties target the leading human house.
+  const scheme = { easy: 0, normal: 0.04, hard: 0.12 }[game.difficulty] || 0;
+  if (rng() < scheme) {
+    const lead = game.players.filter(x => x !== p && !x.eliminated && !x.isBot).sort((a, b) => score(game, b) - score(game, a))[0];
+    if (lead) {
+      const opts = ['slander'];
+      if (lead.buildings.length && p.gold > 1500) opts.push('sabotage');
+      if (p.character.age < 45) opts.push('challenge');
+      const k = opts[Math.floor(rng() * opts.length)];
+      if (k === 'sabotage') act('sabotage', { targetId: lead.id, buildingId: lead.buildings[Math.floor(rng() * lead.buildings.length)].id });
+      else if (k === 'challenge') act('challenge', { targetId: lead.id, weapon: rng() < 0.7 ? 'sword' : 'pistol', stance: STANCES[Math.floor(rng() * 3)] });
+      else if (p.gold > 600) act('slander', { targetId: lead.id });
+    }
+  }
   // Sell surplus at home when price is decent, or when the warehouse is filling up.
   const full = () => inventoryCount(p) > p.capacity * 0.6;
   for (const g of GOOD_IDS) {
@@ -777,7 +1125,11 @@ function publicPlayer(game, p) {
     caravans: p.caravans.length, chapel: p.chapel, mayor: game.mayorId === p.id,
     eliminated: p.eliminated, eliminatedReason: p.eliminatedReason, ready: p.ready,
     head: { name: p.character.name, age: p.character.age }, dynasty: p.dynasty,
-    worthHistory: p.worthHistory.slice(-60),
+    worthHistory: p.worthHistory.slice(-60), portrait: p.portrait,
+    churchRankName: CHURCH_RANKS[p.churchRank].name,
+    offices: Object.keys(game.offices).filter(k => holds(game, p, k)),
+    duelsWon: p.stats.duelsWon, lineage: p.lineage,
+    challengedBy: p.duel ? p.duel.from : null,
   };
 }
 
@@ -810,12 +1162,25 @@ function viewFor(game, playerId) {
       festivalIn: Math.max(0, 6 - (game.turn - me.lastFestivalTurn)),
       trial: me.trial, canDrinks: me.lastDrinksTurn !== game.turn,
       report: me.report || { made: {}, wages: 0, watch: 0 }, lastDelta: me.lastDelta || 0,
+      buildingsFull: me.buildings.map(b => ({ id: b.id, type: b.type, level: b.level, damaged: b.damaged, workers: b.workers ?? workerCap(b), cap: workerCap(b) })),
+      wageLevel: me.wageLevel, sin: me.sin, totalDonated: me.totalDonated, churchRank: me.churchRank,
+      brigands: me.brigands, letters: me.letters.map(l => ({ id: l.id, from: l.from, text: l.text, options: l.options })),
+      spy: me.spy ? { target: getPlayer(game, me.spy.targetId)?.name, targetId: me.spy.targetId, monthsLeft: me.spy.monthsLeft,
+        evidence: me.spy.evidence.map((e, i) => ({ i, crime: e.crime, victim: getPlayer(game, e.victimId)?.name, used: e.used, date: e.turn })) } : null,
+      duel: me.duel ? { from: me.duel.from, fromName: getPlayer(game, me.duel.from)?.name, weapon: me.duel.weapon } : null,
+      myChallenge: (game.players.find(x => x.duel && x.duel.from === me.id) || {}).name || null,
+      bids: me.bids || {}, electionBribes: me.electionBribes, stats: me.stats,
+      ambitions: me.ambitions.map(a => ({ text: AMBITIONS[a.id].text, done: a.done })),
+      suitors: me.character.married ? [] : suitorsFor(game, me).map(s => ({ name: s.name, age: s.age, desc: s.desc, cost: s.cost, dowry: s.dowry, prestige: s.prestige, minTitle: s.minTitle })),
+      abbeyLoan: me.abbeyLoan || null,
     } : null,
+    offices: Object.fromEntries(Object.entries(game.offices).map(([k, o]) => [k, o ? { holder: o.holder, holderName: getPlayer(game, o.holder)?.name, paid: o.paid } : null])),
+    difficulty: game.difficulty,
     log: game.log.filter(l => !l.to || l.to === playerId).slice(-120),
   };
 }
 
-const STATIC = { GOODS, CITIES, BUILDINGS, TITLES, MONTHS, HOME, MAX_BUILDINGS, MAX_LEVEL };
+const STATIC = { GOODS, CITIES, BUILDINGS, TITLES, MONTHS, HOME, MAX_BUILDINGS, MAX_LEVEL, OFFICES, CHURCH_RANKS, WEAPONS, STANCES };
 
 module.exports = {
   STATIC, GOODS, CITIES, BUILDINGS, TITLES, HOME,

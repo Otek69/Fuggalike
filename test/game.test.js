@@ -124,10 +124,10 @@ test('unanswered trial is decided at the end of the following month', () => {
 test('ambush strips a rival caravan', () => {
   const g = mk();
   const a = G.getPlayer(g, 'p0'), b = G.getPlayer(g, 'p1');
-  a.gold = 2000; b.warehouse.cloth = 50;
+  a.gold = 2000; a.brigands = 4; b.warehouse.cloth = 50;
   g.rng = () => 0.99;
   assert.ok(G.applyAction(g, 'p1', 'sendCaravan', { dest: 'antwerp', cargo: { cloth: 50 } }).ok);
-  g.rng = () => 0.5; // success, not caught
+  g.rng = () => 0.4; // success, not caught
   const r = G.applyAction(g, 'p0', 'ambush', { targetId: 'p1' });
   assert.ok(r.ok, r.error);
   assert.deepStrictEqual(b.caravans[0].cargo, {});
@@ -138,4 +138,83 @@ test('tavern rumours reveal rival info', () => {
   const g = mk();
   const r = G.applyAction(g, 'p0', 'rumours', { targetId: 'p1' });
   assert.ok(r.ok && /florins/.test(r.message));
+});
+
+test('workers and wage policy scale output and wages', () => {
+  const g = mk(); const p = G.getPlayer(g, 'p0');
+  G.applyAction(g, 'p0', 'build', { type: 'farm' });
+  const b = p.buildings[0];
+  assert.ok(G.applyAction(g, 'p0', 'setWorkers', { buildingId: b.id, workers: 2 }).ok);
+  g.rng = () => 0.99; G.endTurn(g);
+  assert.strictEqual(p.warehouse.grain, 7);
+  assert.strictEqual(p.report.wages, 10);
+  assert.ok(G.applyAction(g, 'p0', 'setWageLevel', { level: 1.25 }).ok);
+});
+
+test('duels resolve and can kill the loser', () => {
+  const g = mk(); const a = G.getPlayer(g, 'p0'), b = G.getPlayer(g, 'p1');
+  b.character.children.push({ name: 'Heir', age: 18 });
+  assert.ok(G.applyAction(g, 'p0', 'challenge', { targetId: 'p1', weapon: 'pistol', stance: 'aggressive' }).ok);
+  assert.ok(b.duel);
+  g.rng = () => 0.01; // challenger wins, loser dies
+  const r = G.applyAction(g, 'p1', 'answerDuel', { accept: true, stance: 'balanced' });
+  assert.ok(r.ok, r.error);
+  assert.strictEqual(a.stats.duelsWon, 1);
+  assert.strictEqual(b.character.name, 'Heir');
+  assert.strictEqual(b.lineage.length, 1);
+});
+
+test('unanswered duel counts as refusal', () => {
+  const g = mk(); const b = G.getPlayer(g, 'p1'); b.prestige = 100;
+  G.applyAction(g, 'p0', 'challenge', { targetId: 'p1', weapon: 'sword', stance: 'defensive' });
+  g.rng = () => 0.99; G.endTurn(g);
+  assert.strictEqual(b.prestige, 75 + 0); // −25 for cowardice
+});
+
+test('office auction in December goes to the highest bidder', () => {
+  const g = mk(); const a = G.getPlayer(g, 'p0'), b = G.getPlayer(g, 'p1');
+  a.title = 1; b.title = 1; a.gold = 5000; b.gold = 5000; g.rng = () => 0.99;
+  for (let i = 0; i < 11; i++) G.endTurn(g);
+  assert.strictEqual(g.month, 11);
+  assert.ok(G.applyAction(g, 'p0', 'bidOffice', { office: 'mint', amount: 800 }).ok);
+  assert.ok(G.applyAction(g, 'p1', 'bidOffice', { office: 'mint', amount: 1200 }).ok);
+  G.endTurn(g);
+  assert.strictEqual(g.offices.mint.holder, 'p1');
+});
+
+test('spy evidence lets you press charges', () => {
+  const g = mk(); const a = G.getPlayer(g, 'p0'), b = G.getPlayer(g, 'p1');
+  a.gold = 2000; b.gold = 2000; a.buildings.push({ id: 7, type: 'farm', level: 1, damaged: 0, workers: 4 });
+  assert.ok(G.applyAction(g, 'p0', 'hireSpy', { targetId: 'p1' }).ok);
+  g.rng = () => 0.9; // arson fails, not caught
+  G.applyAction(g, 'p1', 'sabotage', { targetId: 'p0', buildingId: 7 });
+  assert.strictEqual(a.spy.evidence.length, 1);
+  assert.ok(G.applyAction(g, 'p0', 'pressCharges', { index: 0 }).ok);
+  assert.ok(b.trial && b.trial.crime === 'arson');
+});
+
+test('church: confession clears sin, ranks need alms', () => {
+  const g = mk(); const p = G.getPlayer(g, 'p0'); p.gold = 5000; p.sin = 4;
+  assert.ok(G.applyAction(g, 'p0', 'confess').ok); assert.strictEqual(p.sin, 0);
+  assert.strictEqual(G.applyAction(g, 'p0', 'churchRank').ok, false);
+  p.totalDonated = 2000;
+  assert.ok(G.applyAction(g, 'p0', 'churchRank').ok); assert.strictEqual(p.churchRank, 1);
+});
+
+test('letters can be answered; ambitions are dealt', () => {
+  const g = mk(); const p = G.getPlayer(g, 'p0');
+  assert.strictEqual(p.ambitions.length, 3);
+  p.letters.push({ id: 500, kind: 'clerk', from: 'x', text: 'x', options: ['a', 'b'] });
+  const gold = p.gold;
+  assert.ok(G.applyAction(g, 'p0', 'answerLetter', { letterId: 500, option: 0 }).ok);
+  assert.strictEqual(p.gold, gold + 150);
+});
+
+test('raids steal goods with a robber band', () => {
+  const g = mk(); const a = G.getPlayer(g, 'p0'), b = G.getPlayer(g, 'p1');
+  a.gold = 2000; b.warehouse.cloth = 40;
+  assert.ok(G.applyAction(g, 'p0', 'hireBrigands', { count: 4 }).ok);
+  g.rng = () => 0.4;
+  assert.ok(G.applyAction(g, 'p0', 'raid', { targetId: 'p1' }).ok);
+  assert.strictEqual(a.warehouse.cloth, 32);
 });

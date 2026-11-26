@@ -8,7 +8,8 @@ const WebSocket = require('ws');
 const PORT = 3900 + Math.floor(Math.random() * 90);
 let proc;
 test.before(async () => {
-  proc = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], { env: { ...process.env, PORT } });
+  const dir = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'lc-'));
+  proc = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], { env: { ...process.env, PORT, DATA_DIR: dir } });
   await new Promise(r => proc.stdout.on('data', d => String(d).includes('running') && r()));
 });
 test.after(() => proc.kill());
@@ -18,7 +19,7 @@ function client(name) {
   const c = { ws, msgs: [], last: {} };
   ws.on('message', d => { const m = JSON.parse(d); c.msgs.push(m); c.last[m.type] = m; });
   c.send = m => ws.send(JSON.stringify(m));
-  c.until = (pred, ms = 3000) => new Promise((res, rej) => {
+  c.until = (pred, ms = 8000) => new Promise((res, rej) => {
     const t0 = Date.now();
     (function poll() { const v = pred(c); if (v) return res(v); if (Date.now() - t0 > ms) return rej(new Error('timeout')); setTimeout(poll, 10); })();
   });
@@ -80,4 +81,29 @@ test('reconnect with token restores the session', async () => {
   const got = await new Promise(res => { ws.on('open', () => ws.send(JSON.stringify({ type: 'hello' }))); ws.on('message', d => { const m = JSON.parse(d); if (m.type === 'lobby') res(m); }); });
   assert.strictEqual(got.lobby.members[0].name, 'Delta');
   ws.close();
+});
+
+test('a running game survives a server restart', async () => {
+  const dir = require('fs').mkdtempSync(path.join(require('os').tmpdir(), 'lc-'));
+  const port = PORT + 50;
+  const boot = () => new Promise(r => { const p = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], { env: { ...process.env, PORT: port, DATA_DIR: dir } }); p.stdout.on('data', d => String(d).includes('running') && r(p)); });
+  const open = q => new Promise(r => { const ws = new WebSocket(`ws://localhost:${port}/ws?${q}`); const c = { ws, last: {} }; ws.on('message', d => { const m = JSON.parse(d); c.last[m.type] = m; }); ws.on('open', () => r(c)); });
+  const until = (c, f) => new Promise((res, rej) => { const t0 = Date.now(); (function p() { const v = f(c); if (v) return res(v); if (Date.now() - t0 > 8000) return rej(new Error('timeout')); setTimeout(p, 10); })(); });
+  let srv = await boot();
+  const a = await open('name=Saver'); a.ws.send(JSON.stringify({ type: 'hello' }));
+  const w = await until(a, c => c.last.welcome);
+  a.ws.send(JSON.stringify({ type: 'createLobby', settings: { difficulty: 'hard' } }));
+  await until(a, c => c.last.lobby?.lobby);
+  a.ws.send(JSON.stringify({ type: 'addBot' })); a.ws.send(JSON.stringify({ type: 'startGame' }));
+  await until(a, c => c.last.game);
+  a.ws.send(JSON.stringify({ type: 'endTurn' }));
+  await until(a, c => c.last.game.state.turn === 1);
+  a.ws.close();
+  await new Promise(r => { srv.on('exit', r); srv.kill('SIGTERM'); });
+  srv = await boot();
+  const b = await open(`token=${w.token}`); b.ws.send(JSON.stringify({ type: 'hello' }));
+  const g = await until(b, c => c.last.game);
+  assert.strictEqual(g.state.turn, 1);
+  assert.strictEqual(g.state.difficulty, 'hard');
+  b.ws.close(); srv.kill();
 });

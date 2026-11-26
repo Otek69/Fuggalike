@@ -20,7 +20,13 @@ Keep your bloodline alive and undermine your rivals along the way.
   and a yearly mayoral election (the Mayor sets taxes and keeps a cut).
 - **Dynasty**: marriage, children, ageing, death, and succession by heirs. A house with no heir dies with its master.
 - **A clickable town view** as the main screen: Market, Counting House, City Gate (to the trade map), Town Hall, Church, Home, Tavern and Back Alley.
-- **Tavern**: rounds of drinks, festivals, courtship, and rumours about rivals' affairs.
+- **Setup**: up to 8 houses, a portrait choice, three difficulty levels (scheming, richer AI on Hard), and optional secret **ambitions** (3 per house).
+- **Counting House**: workers per estate, a wage policy (low wages risk strikes; generous wages boost output), **letters** with choices each month, and automatic saving (games survive a server restart).
+- **Town Hall**: titles, the Mayor's election (prestige plus **bribed votes**), and a December **auction** for three city offices (Customs, Mint, Watch).
+- **Church**: alms, **confession** (schemes add sin; heavy sinners get denounced), **church ranks**, a family chapel, and arranged marriages for your children.
+- **Tavern**: rounds of drinks, festivals, rumours about rivals, **courtship** with a choice of suitors, and **duels** with swords or pistols (rock-paper-scissors stances; losers may die and pass the house to an heir).
+- **Back Alley**: **spies** who report monthly and gather evidence for **pressing charges**, a standing **robber band** for caravan ambushes and warehouse raids, arson, slander, and watchmen.
+- **Home & Study**: family tree, lineage of past heads, ambitions and statistics.
 - **Intrigue**: arson, slander, highwaymen who ambush rival caravans, and watchmen to defend yourself. If your agents are caught you face **trial**: bribe the judge, plead, or accept the verdict.
 - **Random events**: plague, war, poor or good harvests, trade fairs, spice fleets, robber knights.
 - A wooden-frame, early-90s style interface with a clickable town and separate rooms for each building.
