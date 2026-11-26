@@ -21,7 +21,8 @@ Keep your bloodline alive and undermine your rivals along the way.
 - **Dynasty**: marriage, children, ageing, death, and succession by heirs. A house with no heir dies with its master.
 - **Intrigue**: arson, slander and watchmen. Get caught and the whole city knows.
 - **Random events**: plague, war, poor or good harvests, trade fairs, spice fleets, robber knights.
-- Original hand-drawn SVG artwork. Light and dark themes. Responsive down to phone width.
+- A wooden-frame, early-90s style interface with four main screens: Market Square, Trade Map, Counting House and Society.
+- Original procedurally generated pixel art (`tools/genart.py` draws the scenes, map and estates). Merchant portraits are generated in the browser, seeded by name and age. Works down to phone width.
 
 ## Run it
 ```bash
@@ -37,5 +38,6 @@ and share an invite link from the lobby. State is kept in memory, so restarting 
 ## Layout
 - `server/game.js` — the pure, deterministic-testable game engine (rules, economy, bots)
 - `server/index.js` — HTTP static server + WebSocket lobbies and turn loop
-- `public/` — client (vanilla JS, no build step) and `art/` SVGs
+- `public/` — client (vanilla JS, no build step) and `art/` (SVG icons, `px/` generated pixel art)
+- `tools/genart.py` — regenerates the pixel art (`python3 tools/genart.py`, needs Pillow)
 - `test/` — `node --test` suites

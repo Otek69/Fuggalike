@@ -432,6 +432,7 @@ function produce(game, p) {
     }
     chronicle(game, `Your warehouse overflowed: ${lost} units spoiled.`, p.id);
   }
+  p.report = { made, wages, watch: p.watchmen ? 30 : 0 };
   const parts = Object.entries(made).map(([g, q]) => `${q} ${GOODS[g].name}`);
   if (parts.length || wages) chronicle(game, `Your workshops produced ${parts.join(', ') || 'nothing'}; wages ${wages} fl.`, p.id);
 }
@@ -581,6 +582,7 @@ function driftMarkets(game) {
 function endTurn(game) {
   if (game.status !== 'playing') return;
   const alive = game.players.filter(p => !p.eliminated);
+  for (const p of game.players) p.goldBefore = p.gold;
   for (const p of alive) produce(game, p);
   for (const p of alive) moveCaravans(game, p);
   for (const p of alive) finances(game, p);
@@ -591,7 +593,7 @@ function endTurn(game) {
   rollEvent(game);
   elections(game);
   recordHistory(game);
-  for (const p of game.players) p.ready = false;
+  for (const p of game.players) { p.ready = false; p.lastDelta = p.gold - p.goldBefore; }
   checkEnd(game);
 }
 
@@ -720,6 +722,7 @@ function viewFor(game, playerId) {
       caravans: me.caravans, canDonate: me.lastDonationTurn !== game.turn,
       canIntrigue: me.lastIntrigueTurn !== game.turn,
       festivalIn: Math.max(0, 6 - (game.turn - me.lastFestivalTurn)),
+      report: me.report || { made: {}, wages: 0, watch: 0 }, lastDelta: me.lastDelta || 0,
     } : null,
     log: game.log.filter(l => !l.to || l.to === playerId).slice(-120),
   };

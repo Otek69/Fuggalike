@@ -6,7 +6,7 @@
 <title>Ledger &amp; Crown</title>
 <link rel="icon" href="art/crest.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Crimson+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,23 +15,20 @@
 
 <!-- Title & lobby browser -->
 <section id="screen-browser" class="screen hidden">
-  <header class="hero">
-    <img src="art/skyline.svg" alt="" class="skyline">
-    <div class="hero-title"><img src="art/crest.svg" alt="" class="crest"><div><h1>Ledger &amp; Crown</h1><p>Build a merchant dynasty in Renaissance Augsburg</p></div></div>
-  </header>
-  <div class="wrap grid2">
-    <div class="card">
-      <h2>Your name</h2>
+  <div class="title-art"><img src="art/px/market.png" alt="">
+    <div class="title-plate"><img src="art/crest.svg" alt="" class="crest"><div><h1>Ledger &amp; Crown</h1><p>A merchant dynasty in Renaissance Augsburg</p></div></div>
+  </div>
+  <div class="wrap cols2">
+    <div class="win"><div class="wtitle">Open Lobbies</div><div class="wbody">
+      <label>Your house name</label>
       <div class="row"><input id="name-input" maxlength="24" placeholder="House name"><button id="name-save">Save</button></div>
-      <h2>Open lobbies</h2>
       <div id="lobby-list" class="lobby-list"></div>
-      <h2>Join by code</h2>
+      <label>Join by code</label>
       <div class="row"><input id="code-input" maxlength="5" placeholder="ABCDE" style="text-transform:uppercase"><button id="code-join">Join</button></div>
-    </div>
-    <div class="card">
-      <h2>Found a new lobby</h2>
+    </div></div>
+    <div class="win"><div class="wtitle">Found a Lobby</div><div class="wbody">
       <label>Name <input id="c-name" maxlength="32" placeholder="My counting house"></label>
-      <div class="grid2 tight">
+      <div class="cols2 tight">
         <label>Max houses <select id="c-max"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
         <label>Game length <select id="c-years"><option value="10">10 years</option><option value="20" selected>20 years</option><option value="30">30 years</option><option value="50">50 years</option></select></label>
         <label>Month timer <select id="c-turn"><option value="45">45 s</option><option value="90" selected>90 s</option><option value="180">3 min</option><option value="600">10 min</option></select></label>
@@ -40,21 +37,19 @@
       <label class="check"><input type="checkbox" id="c-private"> Private (join by code only)</label>
       <button id="create" class="primary">Create lobby</button>
       <div class="howto">
-        <h3>How to play</h3>
-        <p>Every turn is one month. Buy and sell in the Augsburg market, build farms and workshops, and send caravans to Venice, Antwerp, Lübeck and Lyon. Buy titles with gold and prestige. Marry and raise an heir before your merchant dies. Undermine your rivals if you dare.</p>
+        <p>Each turn is a month. Trade in the market square and build estates and workshops. Send caravans across the map, rise through society, and secure an heir before your merchant dies.</p>
         <p>The first house to become <b>Count Palatine</b> wins. Otherwise the highest score wins when time runs out.</p>
       </div>
-    </div>
+    </div></div>
   </div>
 </section>
 
 <!-- Lobby room -->
 <section id="screen-lobby" class="screen hidden">
   <div class="wrap">
-    <div class="card">
-      <div class="row between"><h2 id="l-name"></h2><div>Code: <b id="l-code" class="code"></b> <button id="l-copy" class="small">Copy invite link</button></div></div>
-      <p id="l-settings" class="muted"></p>
-      <div class="grid2">
+    <div class="win"><div class="wtitle" id="l-name"></div><div class="wbody">
+      <div class="row between"><span id="l-settings" class="muted"></span><span>Code <b id="l-code" class="code"></b> <button id="l-copy" class="small">Copy invite link</button></span></div>
+      <div class="cols2">
         <div>
           <h3>Houses</h3>
           <ul id="l-members" class="members"></ul>
@@ -71,37 +66,35 @@
           <form id="l-chat-form" class="row"><input id="l-chat-input" maxlength="300" placeholder="Say something…"><button>Send</button></form>
         </div>
       </div>
-    </div>
+    </div></div>
   </div>
 </section>
 
 <!-- Game -->
 <section id="screen-game" class="screen hidden">
-  <header class="topbar">
-    <img src="art/crest.svg" class="crest-sm" alt="">
-    <div class="stat"><span>Date</span><b id="g-date"></b></div>
-    <div class="stat"><span>Gold</span><b id="g-gold"></b></div>
-    <div class="stat"><span>Prestige</span><b id="g-prestige"></b></div>
-    <div class="stat"><span>Rank</span><b id="g-title"></b></div>
-    <div class="stat"><span>Warehouse</span><b id="g-ware"></b></div>
-    <div class="spacer"></div>
-    <div class="timer"><span id="g-timer"></span><small id="g-readies"></small></div>
-    <button id="g-end" class="primary">End month</button>
-  </header>
-  <div class="events" id="g-events"></div>
-  <div class="game">
-    <nav id="tabs" class="tabs"></nav>
-    <main id="panel" class="panel"></main>
-    <aside class="side">
-      <div class="card"><h3>Houses of Augsburg</h3><div id="g-rivals"></div></div>
-      <div class="card"><h3>Chronicle</h3><div id="g-log" class="log"></div></div>
-      <div class="card"><h3>Chat</h3><div id="g-chat" class="chat short"></div>
-        <form id="g-chat-form" class="row"><input id="g-chat-input" maxlength="300" placeholder="Message…"><button>Send</button></form></div>
+  <div class="gamegrid">
+    <div class="win main"><div class="wtitle" id="g-screen-title">Market Square</div><div class="wbody" id="panel"></div></div>
+    <aside class="rcol">
+      <div class="win"><div class="wbody statbox">
+        <div class="stat"><span>Date</span><b id="g-date"></b></div>
+        <div class="stat gold"><span>Gold</span><b id="g-gold"></b></div>
+        <div class="stat"><span>Rank</span><b id="g-title"></b></div>
+        <div class="stat"><span>Prestige</span><b id="g-prestige"></b></div>
+        <div class="stat"><span>Warehouse</span><b id="g-ware"></b></div>
+        <div class="stat"><span>Month ends</span><b id="g-timer"></b><small id="g-readies"></small></div>
+        <button id="g-end" class="primary wide">End month</button>
+      </div></div>
+      <div class="events" id="g-events"></div>
+      <div class="win"><div class="wtitle sm">Houses</div><div class="wbody" id="g-rivals"></div></div>
+      <div class="win"><div class="wtitle sm">Messages</div><div class="wbody"><div id="g-log" class="log"></div></div></div>
+      <div class="win"><div class="wtitle sm">Chat</div><div class="wbody"><div id="g-chat" class="chat short"></div>
+        <form id="g-chat-form" class="row"><input id="g-chat-input" maxlength="300" placeholder="Message…"><button>Send</button></form></div></div>
     </aside>
   </div>
+  <nav id="tabs" class="dock"></nav>
 </section>
 
-<div id="modal" class="modal hidden"><div class="card" id="modal-body"></div></div>
+<div id="modal" class="modal hidden"><div class="win"><div class="wbody" id="modal-body"></div></div></div>
 <script src="app.js"></script>
 </body>
 </html>
